@@ -5,8 +5,8 @@ date: {{ .Date }}
 image: 
 math: 
 license: 
-hidden: false
 comments: true
 draft: true
-musicid: 5264842
+build:
+    list: always    # Change to "never" to hide the page from the list
 ---

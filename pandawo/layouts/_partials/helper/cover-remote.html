@@ -1,0 +1,75 @@
+{{/* 按 seed 把主源打散到 met / unsplash / picsum；同图走 wsrv 备份，跨源做故障降级。 */}}
+{{- $permalink := .permalink | default "" -}}
+{{- $seed := .seed | default "" -}}
+{{- $w := .w | default 800 -}}
+{{- $h := .h | default 600 -}}
+{{- $arts := site.Data.cover_art.paintings | default slice -}}
+{{- $unsplashPool := site.Data.cover_art.unsplash | default slice -}}
+
+{{- if not $seed -}}
+    {{- $u := urls.Parse $permalink -}}
+    {{- $parts := split $u.Path "/" -}}
+    {{- if and (ge (len $parts) 3) (eq (index $parts 1) "seed") -}}
+        {{- $seed = index $parts 2 -}}
+    {{- end -}}
+{{- end -}}
+{{- if not $seed -}}
+    {{- $seed = substr (md5 $permalink) 4 8 -}}
+{{- end -}}
+
+{{- $digits := replaceRE "[^0-9]" "" (md5 $seed) -}}
+{{- if lt (len $digits) 1 -}}{{- $digits = "1" -}}{{- end -}}
+{{- $srcRaw := replaceRE "^0+" "" (substr (printf "%s1" $digits) 0 4) -}}
+{{- if eq $srcRaw "" -}}{{- $srcRaw = "1" -}}{{- end -}}
+{{- $artRaw := replaceRE "^0+" "" (substr (printf "%s9" $digits) 4 4) -}}
+{{- if eq $artRaw "" -}}{{- $artRaw = "1" -}}{{- end -}}
+{{- $srcNum := int $srcRaw -}}
+{{- $artNum := int $artRaw -}}
+
+{{- $names := slice "met" "unsplash" "picsum" -}}
+{{- $primary := index $names (mod $srcNum 3) -}}
+
+{{- $met := $permalink -}}
+{{- if gt (len $arts) 0 -}}
+    {{- $met = index $arts (mod $artNum (len $arts)) -}}
+{{- end -}}
+
+{{- $unsplash := "" -}}
+{{- if gt (len $unsplashPool) 0 -}}
+    {{- /* unsplash 池 URL 带 imgix 参数，列表场景按展示尺寸重写（met 源是固定文件无法缩放） */ -}}
+    {{- $u := index $unsplashPool (mod $artNum (len $unsplashPool)) -}}
+    {{- $unsplash = replaceRE "w=800&" (printf "w=%v&" $w) (replaceRE "h=600&" (printf "h=%v&" $h) $u) -}}
+{{- end -}}
+
+{{- $picsum := printf "https://picsum.photos/seed/%s/%v/%v.webp" $seed $w $h -}}
+
+{{- $primaryUrl := $picsum -}}
+{{- if eq $primary "met" -}}
+    {{- $primaryUrl = $met -}}
+{{- else if and (eq $primary "unsplash") $unsplash -}}
+    {{- $primaryUrl = $unsplash -}}
+{{- end -}}
+
+{{- $origin := replace (replace $primaryUrl "https://" "") "http://" "" -}}
+{{- $origin = replace (replace $origin "?" "%3F") "&" "%26" -}}
+{{- $wsrv := printf "https://wsrv.nl/?url=%s&w=%v&h=%v&fit=cover&output=webp" $origin $w $h -}}
+{{- $weserv := printf "https://images.weserv.nl/?url=%s&w=%v&h=%v&fit=cover&output=webp" $origin $w $h -}}
+
+{{/* 小图 1x/2x；正文封面补 1200w，避免宽屏按 800w 拉伸 */}}
+{{- $widths := slice -}}
+{{- if ge $w 800 -}}
+    {{- $widths = slice 480 800 1200 -}}
+{{- else if ge $w 400 -}}
+    {{- $widths = slice (div $w 2) $w -}}
+{{- else -}}
+    {{- $widths = slice $w (mul $w 2) -}}
+{{- end -}}
+{{- $parts := slice -}}
+{{- range $widths -}}
+    {{- $vh := div (mul $h .) $w -}}
+    {{- $u := printf "https://wsrv.nl/?url=%s&w=%v&h=%v&fit=cover&output=webp" $origin . $vh -}}
+    {{- $parts = $parts | append (printf "%s %vw" $u .) -}}
+{{- end -}}
+{{- $srcset := delimit $parts ", " -}}
+
+{{- return (dict "primary" $primary "primaryUrl" $primaryUrl "met" $met "unsplash" $unsplash "picsum" $picsum "wsrv" $wsrv "weserv" $weserv "srcset" $srcset "seed" $seed) -}}

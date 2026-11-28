@@ -1,0 +1,33 @@
+{{- $page := . -}}
+<article>
+    <a href="{{ .RelPermalink }}">
+        <div class="article-details">
+            <h2 class="article-title">
+                {{- .Title -}}
+            </h2>
+
+            {{- $description := .Params.description -}}
+            {{- $IsTerm := in .Kind "term" -}}
+            {{- if $IsTerm -}}
+                {{- $description = $description | default (T "list.page" (len .Pages)) -}}
+            {{- end -}}
+            {{- if or $description (not .Date.IsZero) -}}
+                <footer class="article-meta">
+                    {{- if or $IsTerm .Date.IsZero -}}
+                        <span class="article-description">{{- $description -}}</span>
+                    {{- else -}}
+                        <time datetime="{{ .Date.Format "2006-01-02T15:04:05Z07:00" }}">
+                            {{- .Date | time.Format .Site.Params.dateFormat.published -}}
+                        </time>
+                    {{- end }}
+                </footer>
+            {{- end -}}
+        </div>
+
+        {{- with .Params.image -}}
+            <div class="article-image">
+                {{ partial "article/components/cover-img" (dict "permalink" . "alt" $page.Title "loading" "lazy" "w" 60 "h" 60 "sizes" "60px") }}
+            </div>
+        {{- end -}}
+    </a>
+</article>

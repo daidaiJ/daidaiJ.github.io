@@ -1,0 +1,57 @@
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#303030" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+{{/* 封面：seed 打散到 Met / Unsplash / picsum，wsrv 做主图代理与 srcset；直连源仅作故障降级 */}}
+<link rel="preconnect" href="https://wsrv.nl" crossorigin>
+<link rel="dns-prefetch" href="https://wsrv.nl">
+<link rel="dns-prefetch" href="https://images.metmuseum.org">
+<link rel="dns-prefetch" href="https://images.unsplash.com">
+<link rel="dns-prefetch" href="https://picsum.photos">
+<link rel="dns-prefetch" href="https://images.weserv.nl">
+{{/* RSS 自动发现：主题只在首页/列表页输出 AlternativeOutputFormats，单页从这里补全站 feed 链接 */}}
+{{- if not (.AlternativeOutputFormats.Get "RSS") -}}
+{{- with .Site.Home.OutputFormats.Get "RSS" -}}
+<link rel="alternate" type="{{ .MediaType.Type }}" title="{{ $.Site.Title }}" href="{{ .Permalink }}">
+{{- end -}}
+{{- end -}}
+{{- partial "head/cover-source.html" . -}}
+{{/* 字体 CSS 异步加载：不 preload 整套字族（首屏关键路径留给封面），失败时回退系统字体栈 */}}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-web@1.7.0/style.css" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-web@1.7.0/style.css"></noscript>
+
+{{/* 结构化数据：文章页 BlogPosting，主页 WebSite；jsonify+safeJS 保证 JSON 合法 */}}
+{{- $coverImage := "" -}}
+{{- if and .IsPage .Params.image -}}
+    {{- $c := partial "helper/cover-remote" (dict "permalink" (.Params.image | absURL)) -}}
+    {{- $coverImage = $c.primaryUrl -}}
+{{- end -}}
+{{- if .IsPage -}}
+{{- $json := dict
+    "@context" "https://schema.org"
+    "@type" "BlogPosting"
+    "headline" .Title
+    "description" (partial "data/description" .)
+    "datePublished" (.Date.Format "2006-01-02T15:04:05Z07:00")
+    "dateModified" (.Lastmod.Format "2006-01-02T15:04:05Z07:00")
+    "author" (dict "@type" "Person" "name" "pandazhangs" "url" "https://github.com/daidaiJ")
+    "publisher" (dict "@type" "Organization" "name" .Site.Title "logo" (dict "@type" "ImageObject" "url" ("favicon.ico" | absURL)))
+    "mainEntityOfPage" (dict "@type" "WebPage" "@id" .Permalink)
+    "keywords" (delimit (.Params.tags | default slice) ", ")
+    "image" $coverImage
+    "inLanguage" "zh-CN"
+-}}
+<script type="application/ld+json">{{ $json | jsonify | safeJS }}</script>
+{{- else if .IsHome -}}
+{{- $json := dict
+    "@context" "https://schema.org"
+    "@type" "WebSite"
+    "name" .Site.Title
+    "description" .Site.Params.sidebar.subtitle
+    "url" .Site.BaseURL
+    "author" (dict "@type" "Person" "name" "pandazhangs" "url" "https://github.com/daidaiJ")
+    "inLanguage" "zh-CN"
+-}}
+<script type="application/ld+json">{{ $json | jsonify | safeJS }}</script>
+{{- end -}}

@@ -1,6 +1,6 @@
 baseurl: https://daidaij.github.io/
 baseUrl: https://daidaij.github.io/
-locale: zh-cn
+locale: zh-CN
 theme: hugo-theme-stack
 title: PandaWOW
 copyright: pandazhangs
@@ -8,7 +8,7 @@ enableRobotsTXT: true
 
 # Theme i18n support
 # Available values: ar, bn, ca, de, el, en, es, fr, hu, id, it, ja, ko, nl, pt-br, th, uk, zh-cn, zh-hk, zh-tw
-DefaultContentLanguage: zh-cn
+DefaultContentLanguage: zh
 
 # Set hasCJKLanguage to true if DefaultContentLanguage is in [zh-cn ja ko]
 # This will make .Summary and .WordCount behave correctly for CJK languages.
@@ -17,8 +17,9 @@ hasCJKLanguage: true
 # 单语言站点（zh-cn）。曾配置占位 en 语言，会生成 "Example Site" 空白页
 # 并进入 sitemap/语言切换器，对 SEO 有害，已移除；如需双语再重新配置。
 languages:
-    zh-cn:
+    zh:
         label: 中文
+        locale: zh-CN
         title: 潘达窝
         weight: 1
         params:
@@ -40,14 +41,34 @@ permalinks:
     post: /p/:slug/
     page: /:slug/
 
+# 面向 agent 的纯文本入口：每篇文章额外输出 index.md，首页输出 /llms.txt
+outputFormats:
+    markdown:
+        mediaType: text/markdown
+        baseName: index
+        isPlainText: true
+    llms:
+        mediaType: text/plain
+        baseName: llms
+        isPlainText: true
+        notAlternative: true
+
+outputs:
+    home:
+        - HTML
+        - RSS
+        - llms
+    page:
+        - HTML
+        - markdown
+
 params:
     mainSections:
         - post
     # 站点级 meta description（首页及无内容摘要页面的兜底，SEO：描述不宜过短）
     description: 潘达张的个人博客：记录 Go、Rust、Kubernetes、AI/LLM 等方向的技术笔记、源码走读与踩坑实践经验。
-    featuredImageField: image
     rssFullContent: true
-    favicon: /favicon.ico # e.g.: favicon placed in `static/favicon.ico` of your site folder, then set this field to `/favicon.ico` (`/` is necessary)
+    favicon: favicon.ico
 
     footer:
         since: 2020
@@ -60,16 +81,20 @@ params:
     sidebar:
         emoji: 🥤
         subtitle: 潘达张的个人博客
-        avatar:
-            enabled: true
-            local: true
-            src: panda.png
+        avatar: panda.png
 
     article:
         math: false
-        mermaid: true
+        mermaid:
+            look: classic
+            lightTheme: default
+            darkTheme: dark
+            securityLevel: strict
+            htmlLabels: true
+            transparentBackground: false
         toc: true
         readingTime: true
+        headingAnchor: false
         license:
             enabled: true
             default: Licensed under CC BY-NC-SA 4.0
@@ -187,12 +212,6 @@ params:
             # Available values: summary, summary_large_image
             card: summary_large_image
 
-    defaultImage:
-        opengraph:
-            enabled: false
-            local: false
-            src:
-
     colorScheme:
         # Display toggle
         toggle: true
@@ -201,9 +220,13 @@ params:
         default: auto
 
     imageProcessing:
-        cover:
-            enabled: true
+        autoOrient: false
+        external:
+            timeout: 5s
         content:
+            widths: [480, 800, 1200]
+            enabled: true
+        thumbnail:
             enabled: true
 
 ### Custom menu

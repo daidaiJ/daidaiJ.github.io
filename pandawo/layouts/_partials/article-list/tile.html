@@ -1,0 +1,16 @@
+{{- $page := . -}}
+<article class="{{ if .Params.image }}has-image{{ end }}">
+    <a href="{{ .RelPermalink }}">
+        {{- with .Params.image -}}
+            <div class="article-image">
+                {{ partial "article/components/cover-img" (dict "permalink" . "alt" (printf "Featured image of post %s" $page.Title) "loading" "lazy" "w" 250 "h" 150 "sizes" "(max-width: 767px) 50vw, 250px") }}
+            </div>
+        {{- end -}}
+
+        <div class="article-details">
+            <h2 class="article-title">
+                {{- .Title -}}
+            </h2>
+        </div>
+    </a>
+</article>

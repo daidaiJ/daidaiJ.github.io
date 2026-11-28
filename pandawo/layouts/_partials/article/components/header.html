@@ -1,0 +1,49 @@
+{{/* 站点级覆盖：封面即文章页 LCP，默认 eager + 高优先级；
+     列表场景由调用方（layouts/home.html）通过 Store 覆盖为 lazy + 小尺寸。
+     外链封面走构建期生成的 wsrv srcset，避免 v4 helper/image 在构建时逐张下载远程图。 */}}
+{{- $Page := .Page -}}
+{{- $IsList := .IsList -}}
+{{- $coverW := $Page.Store.Get "coverW" | default 800 -}}
+{{- $coverH := $Page.Store.Get "coverH" | default 600 -}}
+{{- $loading := $Page.Store.Get "coverLoading" | default "eager" -}}
+{{- $priority := $Page.Store.Get "coverPriority" | default "high" -}}
+{{- if eq $priority "none" -}}{{- $priority = "" -}}{{- end -}}
+{{- $sizes := $Page.Store.Get "coverSizes" -}}
+{{- if not $sizes -}}
+    {{- if $IsList -}}
+        {{- $sizes = "(max-width: 767px) calc(100vw - 30px), 480px" -}}
+    {{- else -}}
+        {{- $sizes = "(max-width: 767px) calc(100vw - 30px), (max-width: 1023px) 700px, (max-width: 1279px) 950px, 1232px" -}}
+    {{- end -}}
+{{- end -}}
+<header class="article-header">
+    {{- with $Page.Params.image -}}
+        {{- $u := urls.Parse . -}}
+        <div class="article-image">
+            <a href="{{ $Page.RelPermalink }}">
+                {{- if in (slice "http" "https") $u.Scheme -}}
+                    {{ partial "article/components/cover-img" (dict "permalink" . "alt" (printf "Featured image of post %s" $Page.Title) "loading" $loading "priority" $priority "w" $coverW "h" $coverH "sizes" $sizes) }}
+                {{- else -}}
+                    {{- $image := partial "helper/image" (dict "Image" . "Resources" $Page.Resources "Context" $Page) -}}
+                    {{- with $image -}}
+                        {{ partial "helper/responsive-image" (dict
+                            "Resource" .Resource
+                            "Widths" (cond $Page.Site.Params.ImageProcessing.Content.Enabled $Page.Site.Params.ImageProcessing.Content.Widths nil)
+                            "Attributes" (dict
+                                "src" .Permalink
+                                "width" .Width
+                                "height" .Height
+                                "alt" (printf "Featured image of post %s" $Page.Title)
+                                "loading" $loading
+                                "sizes" $sizes
+                                "fetchpriority" $priority
+                            )
+                        ) }}
+                    {{- end -}}
+                {{- end -}}
+            </a>
+        </div>
+    {{- end -}}
+
+    {{ partial "article/components/details" (dict "Page" $Page "IsList" $IsList) }}
+</header>

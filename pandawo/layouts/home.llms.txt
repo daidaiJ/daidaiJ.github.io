@@ -1,0 +1,20 @@
+# {{ .Site.Title }}
+
+> {{ .Site.Params.description }}
+
+## 最新文章
+
+{{ range first 30 (where .Site.RegularPages "Section" "post") -}}
+- [{{ .Title }}]({{ .Permalink }})：{{ with .Description }}{{ . | htmlUnescape | safeHTML }}{{ else }}{{ .Summary | plainify | truncate 120 "" | htmlUnescape | safeHTML }}{{ end }}
+{{ end }}
+
+## 页面
+
+{{ range .Site.Menus.main -}}
+- [{{ .Name }}]({{ .URL | absURL }})
+{{ end }}
+- [RSS]({{ with .Site.Home.OutputFormats.Get "RSS" }}{{ .Permalink }}{{ end }})
+
+## 说明
+
+每篇文章的 Markdown 原文位于对应 URL 的 `index.md`，例如 {{ range first 1 (where .Site.RegularPages "Section" "post") }}{{ with .OutputFormats.Get "markdown" }}{{ .Permalink }}{{ end }}{{ end }}。

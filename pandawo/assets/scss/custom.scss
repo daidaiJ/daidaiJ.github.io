@@ -509,6 +509,7 @@ kbd {
 
   // ---- light: monokailight ----
 /* PreWrapper */ .chroma { color:#272822;background-color: transparent; }
+/* 沿用 v3 主题的代码字重 */ .chroma { font-weight: 600; }
 /* Other */ .chroma .x {  }
 /* Error */ .chroma .err { color:#960050;background-color: transparent }
 /* CodeLine */ .chroma .cl {  }

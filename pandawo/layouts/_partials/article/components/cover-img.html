@@ -1,0 +1,24 @@
+{{- $permalink := .permalink -}}
+{{- $alt := .alt -}}
+{{- $loading := .loading | default "eager" -}}
+{{- $priority := .priority | default "" -}}
+{{- $w := .w | default 800 -}}
+{{- $h := .h | default 600 -}}
+{{- $sizes := .sizes | default (printf "(max-width: 767px) 100vw, %vpx" $w) -}}
+{{- $c := partial "helper/cover-remote" (dict "permalink" $permalink "seed" .seed "w" $w "h" $h) -}}
+<img src="{{ $c.wsrv }}"
+    srcset="{{ $c.srcset }}"
+    sizes="{{ $sizes }}"
+    width="{{ $w }}"
+    height="{{ $h }}"
+    loading="{{ $loading }}"
+    decoding="async"
+    {{- if $priority }} fetchpriority="{{ $priority }}"{{ end }}
+    alt="{{ $alt }}"
+    data-cover-fallback
+    data-primary="{{ $c.primary }}"
+    data-met="{{ $c.met }}"
+    data-unsplash="{{ $c.unsplash }}"
+    data-picsum="{{ $c.picsum }}"
+    data-wsrv="{{ $c.wsrv }}"
+    data-weserv="{{ $c.weserv }}" />
