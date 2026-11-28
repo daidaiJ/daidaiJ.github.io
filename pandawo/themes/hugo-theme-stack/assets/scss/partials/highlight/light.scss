@@ -6,9 +6,33 @@
 $color: #272822;
 $background-color: #fafafa;
 $error-color: #960050;
-$keyword-color: #00a8c8;
+$keyword-color: #007a94;
 $text-color: #111111;
-$name-color: #75af00;
-$literal-color: #d88200;
+$name-color: #4f7a00;
+$literal-color: #9a5b00;
 
 @import "common.scss";
+
+/* Keep light-mode syntax tokens at 4.5:1 or better on #fafafa. */
+.chroma .kn,
+.chroma .nt,
+.chroma .o,
+.chroma .ow {
+    color: #c2185b;
+}
+
+.chroma .l,
+.chroma .m,
+.chroma .mb,
+.chroma .mf,
+.chroma .mh,
+.chroma .mi,
+.chroma .il,
+.chroma .mo {
+    color: #7a3ecf;
+}
+
+.chroma .lnt,
+.chroma .ln {
+    color: #6a6a6a;
+}
