@@ -18,7 +18,7 @@
         <link>{{ .Permalink }}</link>
         {{/* 站级覆盖：首页 feed 描述用站点简介，栏目/分类 feed 用「XX 的订阅」，替代主题默认英文文案 */}}
         <description>{{ if eq .Title .Site.Title }}{{ with .Site.Params.description }}{{ . }}{{ else }}Recent content on {{ $.Site.Title }}{{ end }}{{ else }}{{ with .Title }}{{ . }} 的订阅 — {{ end }}{{ .Site.Title }}{{ end }}</description>
-        <generator>Hugo -- gohugo.io</generator>{{ with .Site.LanguageCode }}
+        <generator>Hugo -- gohugo.io</generator>{{ with .Site.Language.Lang }}
         <language>{{.}}</language>{{end}}{{ with .Site.Params.Author.email }}
         <managingEditor>{{.}}{{ with $.Site.Params.Author.name }} ({{.}}){{end}}</managingEditor>{{end}}{{ with .Site.Params.Author.email }}
         <webMaster>{{.}}{{ with $.Site.Params.Author.name }} ({{.}}){{end}}</webMaster>{{end}}{{ with .Site.Copyright }}

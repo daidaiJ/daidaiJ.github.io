@@ -23,11 +23,18 @@ jobs:
           # 定时模式要按 git 提交历史挑最近更新的文章，需要完整历史
           fetch-depth: 0
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Dart Sass
+        run: npm install -g sass@1.108.2
+
       - name: Setup Hugo
         uses: peaceiris/actions-hugo@v3
         with:
-          hugo-version: '0.139.3'
-          extended: true
+          hugo-version: '0.170.1'
 
       # 构建一次只为拿到 sitemap.xml，用来把变更的 md 文件映射成真实线上 URL
       # （permalink 是 /p/:slug/，frontmatter 里自定义 slug 时文件名推不出来）

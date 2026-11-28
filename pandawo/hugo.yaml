@@ -1,6 +1,6 @@
 baseurl: https://daidaij.github.io/
 baseUrl: https://daidaij.github.io/
-languageCode: zh-cn
+locale: zh-cn
 theme: hugo-theme-stack
 title: PandaWOW
 copyright: pandazhangs
@@ -18,7 +18,7 @@ hasCJKLanguage: true
 # 并进入 sitemap/语言切换器，对 SEO 有害，已移除；如需双语再重新配置。
 languages:
     zh-cn:
-        languageName: 中文
+        label: 中文
         title: 潘达窝
         weight: 1
         params:
