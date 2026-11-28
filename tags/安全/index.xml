@@ -1,1127 +1,1154 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>安全 on 潘达窝</title><link>https://daidaij.github.io/tags/%E5%AE%89%E5%85%A8/</link><description>安全 的订阅 — 潘达窝</description><generator>Hugo -- gohugo.io</generator><language>zh-cn</language><copyright>pandazhangs</copyright><lastBuildDate>Sun, 01 Nov 2026 13:11:15 +0800</lastBuildDate><atom:link href="https://daidaij.github.io/tags/%E5%AE%89%E5%85%A8/index.xml" rel="self" type="application/rss+xml"/><item><title>自用 LLM 网关的加固与观测：从威胁模型到日报</title><link>https://daidaij.github.io/p/llm-gateway-hardening-observability/</link><pubDate>Sun, 01 Nov 2026 13:11:15 +0800</pubDate><guid>https://daidaij.github.io/p/llm-gateway-hardening-observability/</guid><description>&lt;img src="https://picsum.photos/seed/024e1802/800/600" alt="Featured image of post 自用 LLM 网关的加固与观测：从威胁模型到日报" />&lt;h1 id="自用-llm-网关的加固与观测从威胁模型到日报">自用 LLM 网关的加固与观测：从威胁模型到日报
-&lt;/h1>&lt;hr>
-&lt;blockquote>
-&lt;p>一台 2C2G 的小机器，把几个上游模型聚合成一个端点分发给朋友，一人一把 key。加固和观测做完，最值钱的不是某个开关，而是几条判断：暴露面按「身份」收敛，观测的第一条纪律是别把被观测的数据弄坏，验证尽量在零成本的路径上做。这篇只讲策略与取舍，不写具体地址、凭据、上游和产品细节。&lt;/p>
-&lt;/blockquote>
-&lt;h2 id="先画威胁模型再谈清单">先画威胁模型，再谈清单
-&lt;/h2>&lt;hr>
-&lt;blockquote>
-&lt;p>抄别人的加固清单之前，先搞清楚谁在打你、想要什么。&lt;/p>
-&lt;/blockquote>
-&lt;p>一天 245 条被拦请求，画像很清楚：&lt;/p>
-&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>维度&lt;/th>
-&lt;th>观测结果&lt;/th>
-&lt;th>策略含义&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>目标路径&lt;/td>
-&lt;td>四分之三打 &lt;code>/v1/models&lt;/code>&lt;/td>
-&lt;td>意图是找无鉴权的 OpenAI 兼容端点白嫖 token&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>次要路径&lt;/td>
-&lt;td>&lt;code>/&lt;/code>、&lt;code>/version&lt;/code>、&lt;code>/connect&lt;/code>、管理面板路径&lt;/td>
-&lt;td>通用指纹探测，找的是「这是个什么服务」&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>User-Agent&lt;/td>
-&lt;td>全部为空&lt;/td>
-&lt;td>低成本脚本，连伪装都省&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>节奏&lt;/td>
-&lt;td>6 小时内 52 个 IP 各打 1 发&lt;/td>
-&lt;td>分布式单发，纯速率限制抓不住&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>收益&lt;/td>
-&lt;td>全部被无 key 404 拦掉，零上游成本&lt;/td>
-&lt;td>对方唯一的收获是知道了你是什么&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;p>三条推论决定了后面所有取舍：&lt;/p>
-&lt;ul>
-&lt;li>&lt;strong>扫描器的收益全在识别上。&lt;/strong> 认出你是什么，它就已经完成要做的事。所以防线的目标是「不被标记」，而不只是「打不进来」。&lt;/li>
-&lt;li>&lt;strong>分布式单发把防线从「速率」推向「计数」。&lt;/strong> 单 IP 一分钟一发永远撞不到限流阈值，但六小时六发是稳定的行为特征，按行为计数才拦得住。&lt;/li>
-&lt;li>&lt;strong>指纹比漏洞值得先花力气。&lt;/strong> 路径、响应头、错误文案，这三样比任何 CVE 都更容易暴露软件性质。&lt;/li>
-&lt;/ul>
-&lt;p>同期还有 SSH 爆破（字典用户名、几分钟一发）。关掉密码认证、只留密钥之后它就是背景噪音，不值得为它再装组件。&lt;/p>
-&lt;h2 id="分层内核--网关--应用">分层：内核 / 网关 / 应用
-&lt;/h2>&lt;hr>
-&lt;pre class="mermaid" style="visibility:hidden">flowchart LR
-A[公网] --> B[内核层&lt;br/>地域白名单 + 行为拉黑]
-B --> C[网关层&lt;br/>身份伪装 + 限流 + 闸门]
-C --> D[应用层&lt;br/>采样 + 日报]
-D --> E[上游 LLM]&lt;/pre>&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>层&lt;/th>
-&lt;th>拦什么&lt;/th>
-&lt;th>为什么放这一层&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>内核&lt;/td>
-&lt;td>地域白名单、行为拉黑&lt;/td>
-&lt;td>在 TCP 握手层就消失，不产生应用层日志、不消耗应用层资源&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>网关&lt;/td>
-&lt;td>身份伪装、限流、体积/并发/超时&lt;/td>
-&lt;td>懂协议，能做语义判断&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>应用&lt;/td>
-&lt;td>采样、拉黑决策、日报&lt;/td>
-&lt;td>唯一给人看的出口&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;p>分工的判据就一句：能在握手层挡掉的，别留到应用层；需要看懂请求语义的，内核层做不了。&lt;/p>
-&lt;h2 id="身份隐藏404-要与路径不存在逐字节一致">身份隐藏：404 要与「路径不存在」逐字节一致
-&lt;/h2>&lt;hr>
-&lt;p>未认证的请求应该看起来像「这个路径不存在」：&lt;/p>
-&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>情形&lt;/th>
-&lt;th>响应&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>无 key / 错 key&lt;/td>
-&lt;td>404，body 与路径不存在完全一致&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>不打算支持的协议入口（比如别家的 messages 接口）&lt;/td>
-&lt;td>专门加一条更具体的路由把它 404 掉&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>&lt;code>/v1/models&lt;/code> 带不带尾斜杠&lt;/td>
-&lt;td>都是 404&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;p>真正难缠的是响应头。限流器出于好意给所有响应打 &lt;code>x-ratelimit-*&lt;/code>，等于在匿名 404 上写明「这里是带按 IP 限流的 API 网关」，还附送精确阈值——那是一个攻击节奏预言机。&lt;/p>
-&lt;ul>
-&lt;li>404 和 200 上的这几个头能剥干净（响应策略与生成 404 的那条策略同链，走响应回程）。&lt;/li>
-&lt;li>&lt;strong>429 剥不掉。&lt;/strong> 限流器产生的 429 走错误响应路径，根本不进响应策略链。实测把它插进各个策略层级都不生效，某些层级还会被 schema 直接拒掉。&lt;/li>
-&lt;/ul>
-&lt;blockquote>
-&lt;p>这里的决策是接受现状：地域白名单下能看见 429 指纹的只剩「国内来源且打爆限流的客户端」，而它吃完第一个 429 后一分钟内会被外部拉黑器掐掉；海外扫描器连 TCP 都握不上手。根治要重建网关二进制，收益不抵风险，暂缓。&lt;/p>
-&lt;/blockquote>
-&lt;p>投入产出比最高的一次审计是上线前 &lt;code>curl -i&lt;/code> 把 404 / 200 / 429 的响应头全量过一遍。框架自带的头比路径和报错更容易暴露软件性质。&lt;/p>
-&lt;h2 id="鉴权与归属一人一把-key">鉴权与归属：一人一把 key
-&lt;/h2>&lt;hr>
-&lt;ul>
-&lt;li>key 一人一把，key 的元数据里带用户名和分组，请求日志把它落成独立的用户列。查用量、判滥用、吊销都靠这一列。&lt;/li>
-&lt;li>吊销 = 删掉那一行并重启。&lt;strong>曾经发过的共享 key 要显式删除&lt;/strong>，否则它的请求会变成 404，而使用者以为自己只是被限流。&lt;/li>
-&lt;li>无 key 与错 key 不做区分（都 404），这是有意的：区分等于告诉对方「这条路存在，只是你没带钥匙」。&lt;/li>
-&lt;/ul>
-&lt;h2 id="限流的三个维度与三个坑">限流的三个维度与三个坑
-&lt;/h2>&lt;hr>
-&lt;p>三个维度各管一件事：按来源 IP 防扫描、按 key 防单个朋友跑飞、按 token 量防成本失控。&lt;/p>
-&lt;p>坑一：&lt;strong>桶的键决定了谁受影响。&lt;/strong> 按来源 IP 的桶对所有请求生效，包括带 key 的。想给未认证请求单独降配额，直接改全局桶会误伤 NAT 后面正常用 agent 客户端的朋友——60 次/分钟对他们很容易撞到。&lt;/p>
-&lt;p>坑二：&lt;strong>条件限流（按是否认证分叉）在配置层表达不出来。&lt;/strong> 三个负结果实验：解析层直接拒绝启动；能启动但恒真条件也不执行；被更具体的策略整体覆盖（单槽位字段，更具体者胜）。最后用外部行为拉黑器做等价替代，效果一样，代价是多一个组件。&lt;/p>
-&lt;p>坑三：&lt;strong>策略执行顺序是固定的。&lt;/strong> 限流先于匿名 404 的生成，于是语义被钉死：404 = 未认证且配额内，429 = 配额耗尽（带不带 key 都一样）。想让匿名 404 不带限流头，配置层做不到。&lt;/p>
-&lt;blockquote>
-&lt;p>限流阈值是使用体验的取舍，不该由「顺手加固」顺手决定。给朋友用的服务，阈值松紧是产品问题。&lt;/p>
-&lt;/blockquote>
-&lt;h2 id="数据面的闸门体积并发超时重试">数据面的闸门：体积、并发、超时、重试
-&lt;/h2>&lt;hr>
-&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>闸门&lt;/th>
-&lt;th>策略&lt;/th>
-&lt;th>为什么这么定&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>请求体上限&lt;/td>
-&lt;td>16 MiB，fail-closed&lt;/td>
-&lt;td>超限毫秒级 413，不是慢慢读完再拒——慢读本身就是资源占用&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>并发上限&lt;/td>
-&lt;td>全局一个数，超限直接 503，不排队&lt;/td>
-&lt;td>排队会把延迟堆到超时，直接拒更快&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>超时&lt;/td>
-&lt;td>全局放宽（长回答要活）+ 给已知不稳的上游单独压短&lt;/td>
-&lt;td>一个挂住的上游能拖到全局超时&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>重试&lt;/td>
-&lt;td>路由级，覆盖 408/429/5xx&lt;/td>
-&lt;td>框架通常没有按模型配重试的开关，要拆路由&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>客户端 key 配额&lt;/td>
-&lt;td>按分钟请求数 + 按小时 token 量&lt;/td>
-&lt;td>两条独立口径，防跑飞和防成本&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;p>两个容易搞错的假设，都要用实验确认：&lt;/p>
-&lt;ul>
-&lt;li>&lt;strong>并发上限的作用域。&lt;/strong> 它可能按监听端口各算一份。你以为是 64，实际两个端口合计 128。&lt;/li>
-&lt;li>&lt;strong>超时对不稳上游的隔离。&lt;/strong> 全局 900s 是给正常长回答的；某个上游正常 8~15 秒、超过 30 秒就是挂了，给它单独一条短超时，别让它占着全局额度。&lt;/li>
-&lt;/ul>
-&lt;h2 id="降级链的三件套">降级链的三件套
-&lt;/h2>&lt;hr>
-&lt;p>首选上游打不通时切到兜底，这件事需要三处配合，缺一条就会漏：&lt;/p>
-&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt"> 1
-&lt;/span>&lt;span class="lnt"> 2
-&lt;/span>&lt;span class="lnt"> 3
-&lt;/span>&lt;span class="lnt"> 4
-&lt;/span>&lt;span class="lnt"> 5
-&lt;/span>&lt;span class="lnt"> 6
-&lt;/span>&lt;span class="lnt"> 7
-&lt;/span>&lt;span class="lnt"> 8
-&lt;/span>&lt;span class="lnt"> 9
-&lt;/span>&lt;span class="lnt">10
-&lt;/span>&lt;span class="lnt">11
-&lt;/span>&lt;span class="lnt">12
-&lt;/span>&lt;span class="lnt">13
-&lt;/span>&lt;span class="lnt">14
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-yaml" data-lang="yaml">&lt;span class="line">&lt;span class="cl">&lt;span class="c"># 1. 健康判定：把配额耗尽也算不健康&lt;/span>&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">health&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">unhealthy_when&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="s1">&amp;#39;响应码 == 429 或 &amp;gt;= 500&amp;#39;&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="c"># 默认只算 5xx 与连接失败&lt;/span>&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="c"># 2. 驱逐：一次失败即驱逐，带退避&lt;/span>&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">eject&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">consecutive_failures&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">1&lt;/span>&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">duration&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">120s &lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="c"># 按次数倍退避：120s → 240s → 360s&lt;/span>&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="c"># 3. 重试：让同一条客户端请求改投兜底&lt;/span>&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">retry&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">attempts&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">3&lt;/span>&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">backoff&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">500ms&lt;/span>&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">codes&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="m">408&lt;/span>&lt;span class="p">,&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">429&lt;/span>&lt;span class="p">,&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">500&lt;/span>&lt;span class="p">,&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">502&lt;/span>&lt;span class="p">,&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">503&lt;/span>&lt;span class="p">,&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">504&lt;/span>&lt;span class="p">]&lt;/span>&lt;span class="w">
-&lt;/span>&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;p>第一条最容易漏。上游额度耗尽返回的是 &lt;strong>429&lt;/strong>，而网关默认只把 5xx 和连接失败当不健康，于是「额度用完了」被当成「一切正常」，请求一直打在打不通的首选上。&lt;/p>
-&lt;p>第二条的机制要注意：&lt;strong>驱逐是异步的，触发驱逐的那条请求本身仍会失败。&lt;/strong> 所以第三条的重试不是可选优化，而是链路的一部分。&lt;/p>
-&lt;p>实测（连打十次，首选是配额很紧的上游）：前两次走首选，第三次起日志出现兜底后端，客户端全程 200。把 429 从健康判定里临时去掉后，客户端立刻拿到上游的 429——这同时证明了优先级顺序确实生效。&lt;/p>
-&lt;h2 id="进程沙箱把安全分数当待办清单">进程沙箱：把安全分数当待办清单
-&lt;/h2>&lt;hr>
-&lt;p>服务用非 root 账号跑，unit 里把沙箱项补全：&lt;/p>
-&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt"> 1
-&lt;/span>&lt;span class="lnt"> 2
-&lt;/span>&lt;span class="lnt"> 3
-&lt;/span>&lt;span class="lnt"> 4
-&lt;/span>&lt;span class="lnt"> 5
-&lt;/span>&lt;span class="lnt"> 6
-&lt;/span>&lt;span class="lnt"> 7
-&lt;/span>&lt;span class="lnt"> 8
-&lt;/span>&lt;span class="lnt"> 9
-&lt;/span>&lt;span class="lnt">10
-&lt;/span>&lt;span class="lnt">11
-&lt;/span>&lt;span class="lnt">12
-&lt;/span>&lt;span class="lnt">13
-&lt;/span>&lt;span class="lnt">14
-&lt;/span>&lt;span class="lnt">15
-&lt;/span>&lt;span class="lnt">16
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-ini" data-lang="ini">&lt;span class="line">&lt;span class="cl">&lt;span class="k">[Service]&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">User&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">&amp;lt;专用账号&amp;gt;&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">UMask&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">0077&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">CapabilityBoundingSet&lt;/span>&lt;span class="o">=&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">AmbientCapabilities&lt;/span>&lt;span class="o">=&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">ProtectSystem&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">strict&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">PrivateTmp&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">true&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">PrivateDevices&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">true&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">ProtectClock&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">true&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">ProtectHostname&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">true&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">ProtectKernelLogs&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">true&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">ProtectProc&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">invisible&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">RestrictRealtime&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">true&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">SystemCallArchitectures&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">native&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">NoNewPrivileges&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">true&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">MemoryMax&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">800M&lt;/span>
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;p>几个判断：&lt;/p>
-&lt;ul>
-&lt;li>&lt;strong>端口大于 1024 不需要任何 capability&lt;/strong>，所以清空 &lt;code>CapabilityBoundingSet&lt;/code> 是安全的。&lt;/li>
-&lt;li>&lt;strong>&lt;code>systemd-analyze security&lt;/code> 的分数可以当待办清单用&lt;/strong>，实测从 5.9 MEDIUM 降到 3.2 OK。它扣分的地方就是还能收紧的地方。&lt;/li>
-&lt;li>&lt;strong>&lt;code>UMask&lt;/code> 只管新建文件。&lt;/strong> 已经存在的用量库文件得单独 &lt;code>chmod&lt;/code>，不然全机谁都能读全部用量——这条是部署期真实踩到的。&lt;/li>
-&lt;li>&lt;strong>配置文件权限要按内容定。&lt;/strong> 里面有客户端 key，就该是 0640 root:服务组，热加载不受影响。&lt;/li>
-&lt;li>分数不是目标。剩余扣分项里有一条是「用 &lt;code>nobody&lt;/code> 这类共享账号」，扣得有道理，但建专用账号被 agent 的命令黑名单挡住了（&lt;code>useradd&lt;/code> 在列），只能留到控制台手工做。&lt;/li>
-&lt;/ul>
-&lt;h2 id="观测三条信号各回答一个问题">观测：三条信号各回答一个问题
-&lt;/h2>&lt;hr>
-&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>信号&lt;/th>
-&lt;th>回答什么&lt;/th>
-&lt;th>注意&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>指标&lt;/td>
-&lt;td>线上进程现在在做什么&lt;/td>
-&lt;td>&lt;strong>惰性指标首次触发才出现 series&lt;/strong>，「查不到」会被误读成「没生效」&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>访问日志&lt;/td>
-&lt;td>单条请求的判定链：命中哪条策略、走了哪个后端、重试几次&lt;/td>
-&lt;td>排障主力&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>用量库&lt;/td>
-&lt;td>谁、用了什么模型、多少 token、多少钱&lt;/td>
-&lt;td>每请求一行，成本由目录价格算出&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;p>指标那一行值得单说。护栏、限流这类计数器通常是惰性创建的：改完配置去查指标是空的，这时候「空」既可能是没生效，也可能是没触发过。&lt;strong>主动打一条会命中的请求，再查。&lt;/strong> 同理，证明「线上进程加载了这套规则」和证明「规则行为是对的」是两件不同的事，前者需要指标加访问日志，后者需要 mock 上游。&lt;/p>
-&lt;h2 id="观测的纪律读数据的手别把数据弄坏">观测的纪律：读数据的手别把数据弄坏
-&lt;/h2>&lt;hr>
-&lt;p>这几条都是踩出来的，和配置无关，但比配置重要：&lt;/p>
-&lt;ol>
-&lt;li>&lt;strong>读用量库必须先复制副本&lt;/strong>（db + wal + shm 一起拷出来再打开）。直接用手上的 &lt;code>sqlite3&lt;/code> 点原库，哪怕只是 &lt;code>.tables&lt;/code>，都会在旁边留下一个属主不对的空文件，之后服务写库直接 &lt;code>readonly database&lt;/code> 报错。这是部署期的真实事故。&lt;/li>
-&lt;li>&lt;strong>统计失败必须显式报错。&lt;/strong> 曾经有个 SQL 异常被吞掉，日报里「被拦来源」整段静默消失，而报告看起来一切正常。观测系统静默失败比不观测更危险。&lt;/li>
-&lt;li>&lt;strong>时间列通常是 UTC 文本，比较前先做时区转换。&lt;/strong> 直接拿文本和 &lt;code>datetime()&lt;/code> 的结果比，会在第 11 个字符上退化成按日期比较，24 小时窗口悄悄变成 24~48 小时。&lt;/li>
-&lt;li>&lt;strong>带点的 JSON key 必须写成 &lt;code>'$.&amp;quot;a.b&amp;quot;'&lt;/code>。&lt;/strong> 写成 &lt;code>'$.a.b'&lt;/code> 会当成嵌套路径，静默返回 NULL——我第一遍统计出「公网流量 322 条」，其实全部落进了 ELSE 分支。&lt;/li>
-&lt;li>&lt;strong>库目录要给服务账号可写。&lt;/strong> 沙箱下改 unit 必须 &lt;code>daemon-reload&lt;/code> 再 restart，否则 &lt;code>ReadWritePaths&lt;/code> 不生效，服务仍然报 &lt;code>unable to open database file&lt;/code>。&lt;/li>
-&lt;/ol>
-&lt;h2 id="观测的出口每天一封日报">观测的出口：每天一封日报
-&lt;/h2>&lt;hr>
-&lt;p>一台没人天天登的小机器，观测必须有「推」的出口，否则等于没有。做法是一个 Go 静态二进制 + 四个 timer：每 10 分钟资源采样、每分钟拉黑决策、每天刷新地域白名单、每天固定时刻发一封邮件。&lt;/p>
-&lt;p>日报的内容按「一眼能看出今天有没有异常」来排：&lt;/p>
-&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>段落&lt;/th>
-&lt;th>内容&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>状态摘要&lt;/td>
-&lt;td>阈值超限项（决定标题里的 ⚠）+ 资源指标芯片（绿/橙/红）&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>主机资源&lt;/td>
-&lt;td>24h 均值/峰值 + 当前快照 + 运行时长&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>网关用量&lt;/td>
-&lt;td>总数、公网真实流量、404/429/5xx、token、USD、按人×模型表&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>扫描内容分析&lt;/td>
-&lt;td>无 key 被拦请求的路径 Top + 意图归类 + 无 UA 占比&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>被拦来源&lt;/td>
-&lt;td>按 /24 聚合 + 次数 + 404/429 分布 + 归属地&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>调用成功来源&lt;/td>
-&lt;td>逐 IP 归属地 + token + 用户，新出现的 IP 打标记&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>当前封禁&lt;/td>
-&lt;td>封禁集合元素与剩余时长&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>报错 TopN&lt;/td>
-&lt;td>系统与网关各取前几名&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;p>两条排版上的讲究：&lt;/p>
-&lt;ul>
-&lt;li>&lt;strong>报错 TopN 要取「出现次数最多的那条消息」，不能取第一条。&lt;/strong> 取第一条会把偶发噪音（比如一次历史遗留的文件损坏）当成主因，掩盖真正的量级。&lt;/li>
-&lt;li>&lt;strong>统计窗口一律近 24 小时。&lt;/strong> 拉长会把旧流量混进当日视图，很容易误读成「今天被打了」。&lt;/li>
-&lt;/ul>
-&lt;blockquote>
-&lt;p>邮件模板外置成文件、改完即时生效、写坏了自动回退内嵌兜底版本，这个设计省掉了「改一行文案要重新编译发版」的摩擦，很值。&lt;/p>
-&lt;/blockquote>
-&lt;h2 id="请求侧脱敏先定范围再选实现">请求侧脱敏：先定范围，再选实现
-&lt;/h2>&lt;hr>
-&lt;p>需求是「把配置里的几个 key 和 IP 脱敏，不传给上游」。第一版做成了&lt;strong>按形态匹配&lt;/strong>：&lt;code>sk-&lt;/code> 前缀、长度超过 48 的随机串、任意 IPv4/IPv6。代价立刻显现：&lt;/p>
-&lt;ul>
-&lt;li>长 base64 块、长 ID、40 位以上的哈希、形如 &lt;code>1.2.3.4&lt;/code> 的版本号全被误伤&lt;/li>
-&lt;li>讨论里出现的任何第三方 IP 都被改掉&lt;/li>
-&lt;/ul>
-&lt;p>改成&lt;strong>精确值&lt;/strong>之后（本机两个地址 + 各把 key 的具体值 + 客户端 key 按前缀认）：&lt;/p>
-&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>&lt;/th>
-&lt;th>形态匹配&lt;/th>
-&lt;th>精确值&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>覆盖新值&lt;/td>
-&lt;td>自动&lt;/td>
-&lt;td>要显式加一行&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>误伤&lt;/td>
-&lt;td>高&lt;/td>
-&lt;td>无&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>可审计&lt;/td>
-&lt;td>说不清到底拦了什么&lt;/td>
-&lt;td>配置里逐条可见&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;blockquote>
-&lt;p>在 LLM prompt 这个场景里，「看起来像秘密的东西」大部分是正常内容：长哈希、长 base64、版本号、别人的 IP。误伤即事故，所以精确值的代价值得付。范围这句话要一开始就拆成「要拦哪几个具体的值」，别拆成「长得像 key 的东西」。&lt;/p>
-&lt;/blockquote>
-&lt;p>实现边界也都实测过，几条值得记：&lt;/p>
-&lt;ul>
-&lt;li>&lt;strong>默认作用域不含工具调用的参数。&lt;/strong> 工具参数在协议里是整段 JSON 字符串，改写它有把 JSON 改坏的风险，所以设计上留白是对的。&lt;/li>
-&lt;li>&lt;strong>自定义 pattern 的替换文本固定&lt;/strong>，只有内置的实体规则才会替换成实体名。&lt;/li>
-&lt;li>&lt;strong>只做请求侧。&lt;/strong> 流式响应会被直接跳过（框架日志里明说），而朋友基本都开流式——想做响应侧脱敏得换方案。&lt;/li>
-&lt;li>&lt;strong>正则引擎是 Rust regex&lt;/strong>，没有环视和反向引用。好处是配置校验会真的编译 pattern，写错当场拒；&lt;code>(?=x)&lt;/code>、&lt;code>(a)\1&lt;/code>、&lt;code>[z-a]&lt;/code> 全部报错，不会留到运行时。&lt;/li>
-&lt;/ul>
-&lt;h3 id="env-引用的好处与一个静默坑">env 引用的好处与一个静默坑
-&lt;/h3>&lt;hr>
-&lt;p>key 用环境变量引用而不写死在配置里：&lt;code>$VAR&lt;/code> 在 pattern 里会展开，而管理面接口只回变量名原文、不回展开后的值，所以不会因为这条护栏多一份落盘副本。&lt;code>--validate-only&lt;/code> 要先把 env 文件 source 进来。&lt;/p>
-&lt;p>坑在于：&lt;strong>展开扫的是整份文件的原文，注释也算。&lt;/strong> 任何 &lt;code>$&lt;/code> 紧跟变量名的地方都会被当成环境变量引用去查，查不到就整份配置加载失败。踩的时候是把说明文字写进了注释。&lt;/p>
-&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
-&lt;/span>&lt;span class="lnt">2
-&lt;/span>&lt;span class="lnt">3
-&lt;/span>&lt;span class="lnt">4
-&lt;/span>&lt;span class="lnt">5
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-bash" data-lang="bash">&lt;span class="line">&lt;span class="cl">&lt;span class="c1"># 干净实验：别在被污染的配置上试&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">cp /etc/&amp;lt;gw&amp;gt;/config.yaml /tmp/t.yaml
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="nb">printf&lt;/span> &lt;span class="s1">&amp;#39;# probe $NOPE_XYZ\n&amp;#39;&lt;/span> &amp;gt;&amp;gt; /tmp/t.yaml
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="nb">set&lt;/span> -a&lt;span class="p">;&lt;/span> . /etc/&amp;lt;gw&amp;gt;/env&lt;span class="p">;&lt;/span> &lt;span class="nb">set&lt;/span> +a
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&amp;lt;gw-binary&amp;gt; -f /tmp/t.yaml --validate-only &lt;span class="c1"># 报 NOPE_XYZ 就说明注释也被扫&lt;/span>
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;p>更麻烦的是&lt;strong>失败是静默的&lt;/strong>：服务不挂、旧配置继续跑、PID 不变，只有一行 reload 失败混在正常输出里。差点当成「已生效」收工。&lt;/p>
-&lt;blockquote>
-&lt;p>所以改完配置必须去日志里确认「加载成功」那一行真的出现了。「服务活着」和「新配置生效」是两件事。&lt;/p>
-&lt;/blockquote>
-&lt;h2 id="零计费验证的三件套">零计费验证的三件套
-&lt;/h2>&lt;hr>
-&lt;p>这台机器有条硬约束：验证不打真实模型调用。于是摸出一套可复用的三件套：&lt;/p>
-&lt;ol>
-&lt;li>&lt;strong>配置校验&lt;/strong>：证明这份配置能被这个二进制解析。&lt;/li>
-&lt;li>&lt;strong>派生配置 + 回环 mock 上游&lt;/strong>（主力）：从线上配置&lt;strong>派生&lt;/strong>（只改端口、上游地址、库路径），这样被测的就是线上那几条规则，而不是另抄一份。然后两种协议各发一条请求，看 mock 实收什么。&lt;/li>
-&lt;li>&lt;strong>指标 + 访问日志&lt;/strong>：证明线上进程加载并执行了规则。&lt;/li>
-&lt;/ol>
-&lt;p>前两件不需要真实上游，第三件需要一条能走到上游的真实请求。两者缺一不可。&lt;/p>
-&lt;p>&lt;strong>断言要双向。&lt;/strong> 一次塞 26 个值进去：12 个必须被打（各把 key 的真实值、客户端 key、本机地址带端口与不带端口），14 个必须活下来（外部 IP、内网 IP 带端口、IPv6、&lt;code>999.1.1.1&lt;/code>、版本号、40 位哈希、随机长 base64url、&lt;code>sk-&lt;/code> 形状但不是真 key 的串、时间串、C++ 命名空间）。只验「该打的打了」会漏掉误伤。&lt;/p>
-&lt;p>两次「以为零计费」的账：&lt;/p>
-&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>次&lt;/th>
-&lt;th>探针设计的假设&lt;/th>
-&lt;th>实际结果&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>第一轮&lt;/td>
-&lt;td>以为非法 &lt;code>max_tokens&lt;/code> 会被上游 400 拒掉&lt;/td>
-&lt;td>上游照收，两条探针花了 261 + 87 token&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>收窄后&lt;/td>
-&lt;td>以为某模型只走一种协议，发另一种会被本地拒掉&lt;/td>
-&lt;td>它两种都声明了，两条探针各真调了一次上游&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;blockquote>
-&lt;p>凡是能走到上游的探针都会真花钱。要零计费，只有 mock 上游和「本地必然被拒」两条路；而「本地必然被拒」这种假设，必须先用 mock 验一遍。我那次就是假设错了，白花 token，还差点把一个错误结论写进文档。&lt;/p>
-&lt;/blockquote>
-&lt;h2 id="网络层白名单与行为拉黑">网络层：白名单与行为拉黑
-&lt;/h2>&lt;hr>
-&lt;p>&lt;strong>地域白名单&lt;/strong>（选了白名单模式）：只放行本地区网段，扫描器在 TCP 握手层就消失，既不进应用日志也不消耗应用资源。代价是朋友挂海外 VPN 时进不来，用两条兜底补：自动学习「近 7 天有成功调用」的来源 IP，加手工例外清单。&lt;/p>
-&lt;p>实现上有三个坑：&lt;/p>
-&lt;ul>
-&lt;li>&lt;strong>官方委托数据里同一网段可能被多次分配&lt;/strong>，不自动合并重叠区间会导致整表加载失败（&lt;code>conflicting intervals&lt;/code>）。&lt;/li>
-&lt;li>&lt;strong>源站对大陆限速很凶&lt;/strong>，下载要尽力而为 + 本地缓存 + 下载失败绝不清规则（fail-safe）。&lt;/li>
-&lt;li>&lt;strong>规则装好之后一定要核验集合元素数，并从真实客户端打一遍。&lt;/strong> 曾经出现「规则装上了、网段没进集合」的情况，而我自己恰好因为白名单里的例外能访问，差点漏过。&lt;/li>
-&lt;/ul>
-&lt;p>&lt;strong>行为拉黑&lt;/strong>（不看地理，只看行为）：&lt;/p>
-&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>触发条件&lt;/th>
-&lt;th>说明&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>网关自身限流产生的 429 且无 key&lt;/td>
-&lt;td>限流是网关的判断，可信&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>无 key 的 404 达 6 次 / 6 小时&lt;/td>
-&lt;td>分布式单发的等价拦截&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;p>两条保护：&lt;/p>
-&lt;ul>
-&lt;li>&lt;strong>近 7 天有 200 成功调用的 IP 永不封&lt;/strong>，防 NAT 或 VPN 后面的正常用户被连坐。&lt;/li>
-&lt;li>&lt;strong>上游返回的 429 永不触发封禁。&lt;/strong> 那是上游配额问题，封客户端 IP 毫无意义。&lt;/li>
-&lt;/ul>
-&lt;p>封禁放在内核的独立表里，只丢业务端口、不影响 SSH；内核表重启会丢，拉黑器每分钟按回看窗自动补齐，不需要持久化。&lt;/p>
-&lt;blockquote>
-&lt;p>拉黑器平时多半空转，这是预期。真实扫描器以分布式单发为主，出现突发扫描时它才会拉。&lt;/p>
-&lt;/blockquote>
-&lt;h2 id="做不到的部分以及等价替代">做不到的部分，以及等价替代
-&lt;/h2>&lt;hr>
-&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>想要的&lt;/th>
-&lt;th>现状&lt;/th>
-&lt;th>替代&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>按模型的重试次数&lt;/td>
-&lt;td>只有路由级&lt;/td>
-&lt;td>拆路由&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>下游 mTLS&lt;/td>
-&lt;td>前端 TLS 只暴露版本/套件，客户端证书只在控制面&lt;/td>
-&lt;td>bearer key 是唯一的客户端身份&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>未认证请求单独降配额&lt;/td>
-&lt;td>条件限流表达不出来&lt;/td>
-&lt;td>外部行为拉黑（无 key 404 计数）&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>429 不带限流头&lt;/td>
-&lt;td>走错误响应路径，剥不掉&lt;/td>
-&lt;td>地域白名单 + 行为拉黑缩短暴露窗口&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>按 key 的并发上限&lt;/td>
-&lt;td>只有全局并发上限&lt;/td>
-&lt;td>无，记一笔&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>按 key 的模型白名单与预算&lt;/td>
-&lt;td>框架支持，还没配&lt;/td>
-&lt;td>值得做，纯收紧&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;blockquote>
-&lt;p>加固的产出不只是一堆开关，还有一张「做不到」的清单。这张清单决定哪一层需要外部组件来补：条件限流做不到，就有了外部的行为拉黑器；响应侧脱敏做不到，就知道流式场景得换方案。&lt;/p>
-&lt;/blockquote>
-&lt;h2 id="收尾十条可复用的判断">收尾：十条可复用的判断
-&lt;/h2>&lt;hr>
-&lt;ol>
-&lt;li>先画威胁模型：扫描器的收益在识别你，所以目标是不被标记。&lt;/li>
-&lt;li>响应头是最大的身份泄露点，上线先 &lt;code>curl -i&lt;/code> 把 404 / 200 / 429 全量过一遍。&lt;/li>
-&lt;li>分布式单发逼着防线从「速率」走向「计数」。&lt;/li>
-&lt;li>限流阈值是产品取舍，别让「顺手加固」替你决定。&lt;/li>
-&lt;li>敏感值优先用环境变量引用，顺手确认管理面不会吐明文。&lt;/li>
-&lt;li>断言要双向：该打的一个不漏，不该打的一个不伤。&lt;/li>
-&lt;li>被测配置从线上派生，手抄会漂移。&lt;/li>
-&lt;li>「服务活着」和「新配置生效」是两件事，改完查日志。&lt;/li>
-&lt;li>观测的第一条纪律是别把被观测的数据弄坏；统计失败必须显式报错，静默的观测等于没有观测。&lt;/li>
-&lt;li>零计费验证只有 mock 上游和「本地必然被拒」两条路，后者也要先用 mock 验。&lt;/li>
-&lt;/ol></description></item><item><title>轻量服务器加固实践：五层防线与零新增组件</title><link>https://daidaij.github.io/p/lightweight-server-hardening/</link><pubDate>Sun, 25 Oct 2026 11:33:10 +0800</pubDate><guid>https://daidaij.github.io/p/lightweight-server-hardening/</guid><description>&lt;img src="https://picsum.photos/seed/02bb8459/800/600" alt="Featured image of post 轻量服务器加固实践：五层防线与零新增组件" />&lt;h1 id="轻量服务器加固实践五层防线与零新增组件">轻量服务器加固实践：五层防线与零新增组件
-&lt;/h1>&lt;hr>
-&lt;blockquote>
-&lt;p>一台 2C2G 的腾讯云 Debian 13，公网开着 22 端口，定位是&amp;quot;只部署不构建&amp;quot;。两轮加固做下来，新增软件包数量是零，全部改动落在配置层和系统能力上。这篇记录完整的加固清单、几个选型判断，以及两处翻车。&lt;/p>
-&lt;/blockquote>
-&lt;p>&lt;img src="https://daidaij.github.io/images/hardening-practice/hero-layers.png"
-loading="lazy"
-alt="轻量服务器的五层防线"
->&lt;/p>
-&lt;h2 id="先审计再动手">先审计，再动手
-&lt;/h2>&lt;hr>
-&lt;blockquote>
-&lt;p>加固前先搞清楚机器暴露了什么、跑了什么，不然就是在别人的清单上抄作业。&lt;/p>
-&lt;/blockquote>
-&lt;p>审计就这几条命令，十分钟出结果：&lt;/p>
-&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
-&lt;/span>&lt;span class="lnt">2
-&lt;/span>&lt;span class="lnt">3
-&lt;/span>&lt;span class="lnt">4
-&lt;/span>&lt;span class="lnt">5
-&lt;/span>&lt;span class="lnt">6
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-bash" data-lang="bash">&lt;span class="line">&lt;span class="cl">ss -tlnp &lt;span class="c1"># 谁在监听&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">systemctl list-units --type&lt;span class="o">=&lt;/span>service --state&lt;span class="o">=&lt;/span>running
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">sshd -T &lt;span class="p">|&lt;/span> grep -E &lt;span class="s1">&amp;#39;permitroot|password|maxauth&amp;#39;&lt;/span> &lt;span class="c1"># sshd 实际生效配置&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">nft list ruleset &lt;span class="c1"># 防火墙现状&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">last -n &lt;span class="m">10&lt;/span> -F &lt;span class="c1"># 谁登录过&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">apt list --upgradable &lt;span class="c1"># 有没有欠账的补丁&lt;/span>
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;p>这台机器当时的状态：全机只有 sshd 的 22 在监听，fail2ban、chrony、unattended-upgrades 都在跑，OpenSSH 是 10.0p2，无待升级包。之前做过一轮 CIS 风格加固（sysctl、nftables、sshd drop-in），所以这次做的是增量，不是从零开始。&lt;/p>
-&lt;blockquote>
-&lt;p>小机器的好消息是攻击面天然小：没有 web 应用、没有数据库、没有容器运行时，自动化扫描脚本最爱的 RCE 入口一个都没有。&lt;/p>
-&lt;/blockquote>
-&lt;h2 id="入口层nftables-默认-drop">入口层：nftables 默认 DROP
-&lt;/h2>&lt;hr>
-&lt;p>&lt;code>/etc/nftables.conf&lt;/code> 的 input 链，策略默认拒绝，逐条放行：&lt;/p>
-&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt"> 1
-&lt;/span>&lt;span class="lnt"> 2
-&lt;/span>&lt;span class="lnt"> 3
-&lt;/span>&lt;span class="lnt"> 4
-&lt;/span>&lt;span class="lnt"> 5
-&lt;/span>&lt;span class="lnt"> 6
-&lt;/span>&lt;span class="lnt"> 7
-&lt;/span>&lt;span class="lnt"> 8
-&lt;/span>&lt;span class="lnt"> 9
-&lt;/span>&lt;span class="lnt">10
-&lt;/span>&lt;span class="lnt">11
-&lt;/span>&lt;span class="lnt">12
-&lt;/span>&lt;span class="lnt">13
-&lt;/span>&lt;span class="lnt">14
-&lt;/span>&lt;span class="lnt">15
-&lt;/span>&lt;span class="lnt">16
-&lt;/span>&lt;span class="lnt">17
-&lt;/span>&lt;span class="lnt">18
-&lt;/span>&lt;span class="lnt">19
-&lt;/span>&lt;span class="lnt">20
-&lt;/span>&lt;span class="lnt">21
-&lt;/span>&lt;span class="lnt">22
-&lt;/span>&lt;span class="lnt">23
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">table inet filter {
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> chain input {
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> type filter hook input priority filter; policy drop;
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> iif lo accept
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> ct state established,related accept
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> ct state invalid drop
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> # DHCP / DHCPv6 client: lease replies must be able to come back
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> udp dport 68 accept
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> udp dport 546 accept
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> # ICMP / ICMPv6: path-MTU discovery, neighbour discovery, diagnostics
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> ip protocol icmp accept
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> ip6 nexthdr icmpv6 accept
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> # SSH
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> tcp dport 22 accept
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> # LLM API distribution service (Go)
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> tcp dport 8338 accept
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> }
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">}
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;p>几个细节：&lt;/p>
-&lt;ul>
-&lt;li>&lt;code>ct state established,related accept&lt;/code> 放最前面，回包不走后面整条规则链&lt;/li>
-&lt;li>DHCP 的 68/546 必须放行，云主机靠它续租 IP&lt;/li>
-&lt;li>ICMP 放行是为了 PMTU discovery 和邻居发现，全禁 ICMP 是老直觉，不是好实践&lt;/li>
-&lt;li>8338 是留给后续 API 服务的口，端口先放行，服务没上线前外面也摸不到东西&lt;/li>
-&lt;li>fail2ban 的 f2b-table 是单独一张表，这份配置不碰它，reload 互不影响&lt;/li>
-&lt;/ul>
-&lt;p>云厂商的安全组是另一道免费防线——把 22 收紧到常用 IP 段，扫描脚本连握手的机会都没有，零主机成本。这道做在控制台上，不在机器里。&lt;/p>
-&lt;h2 id="认证层sshd-只认密钥">认证层：sshd 只认密钥
-&lt;/h2>&lt;hr>
-&lt;p>Debian 13 的 sshd 支持 drop-in，全部加固集中在 &lt;code>/etc/ssh/sshd_config.d/99-hardening.conf&lt;/code>：&lt;/p>
-&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt"> 1
-&lt;/span>&lt;span class="lnt"> 2
-&lt;/span>&lt;span class="lnt"> 3
-&lt;/span>&lt;span class="lnt"> 4
-&lt;/span>&lt;span class="lnt"> 5
-&lt;/span>&lt;span class="lnt"> 6
-&lt;/span>&lt;span class="lnt"> 7
-&lt;/span>&lt;span class="lnt"> 8
-&lt;/span>&lt;span class="lnt"> 9
-&lt;/span>&lt;span class="lnt">10
-&lt;/span>&lt;span class="lnt">11
-&lt;/span>&lt;span class="lnt">12
-&lt;/span>&lt;span class="lnt">13
-&lt;/span>&lt;span class="lnt">14
-&lt;/span>&lt;span class="lnt">15
-&lt;/span>&lt;span class="lnt">16
-&lt;/span>&lt;span class="lnt">17
-&lt;/span>&lt;span class="lnt">18
-&lt;/span>&lt;span class="lnt">19
-&lt;/span>&lt;span class="lnt">20
-&lt;/span>&lt;span class="lnt">21
-&lt;/span>&lt;span class="lnt">22
-&lt;/span>&lt;span class="lnt">23
-&lt;/span>&lt;span class="lnt">24
-&lt;/span>&lt;span class="lnt">25
-&lt;/span>&lt;span class="lnt">26
-&lt;/span>&lt;span class="lnt">27
-&lt;/span>&lt;span class="lnt">28
-&lt;/span>&lt;span class="lnt">29
-&lt;/span>&lt;span class="lnt">30
-&lt;/span>&lt;span class="lnt">31
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">PermitRootLogin prohibit-password
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">PubkeyAuthentication yes
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">PasswordAuthentication no
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">KbdInteractiveAuthentication no
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">AuthenticationMethods publickey
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">PermitEmptyPasswords no
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">AllowUsers root
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">MaxAuthTries 3
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">MaxSessions 4
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">MaxStartups 3:50:10
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">LoginGraceTime 30
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">X11Forwarding no
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">AllowAgentForwarding no
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">AllowTcpForwarding no
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">PermitTunnel no
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">AllowStreamLocalForwarding no
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">PermitUserEnvironment no
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">LogLevel VERBOSE
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">ClientAliveInterval 300
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">ClientAliveCountMax 3
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"># --- algorithm restriction: ssh-audit Debian 13 Server hardening guide ---
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-gcm@openssh.com,aes128-ctr
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">HostKeyAlgorithms sk-ssh-ed25519-cert-v01@openssh.com,ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,ssh-ed25519,rsa-sha2-512,rsa-sha2-256
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">PubkeyAcceptedAlgorithms sk-ssh-ed25519-cert-v01@openssh.com,ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,ssh-ed25519,rsa-sha2-512,rsa-sha2-256
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">RequiredRSASize 3072
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"># --- audit: log sftp file access (Mozilla OpenSSH guidelines) ---
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">Subsystem sftp /usr/lib/openssh/sftp-server -f AUTHPRIV -l INFO
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;p>几个关键选择：&lt;/p>
-&lt;ul>
-&lt;li>&lt;code>AllowUsers root&lt;/code> 显式白名单，以后新增的账户默认进不来，要进再加&lt;/li>
-&lt;li>&lt;code>AuthenticationMethods publickey&lt;/code> 加 &lt;code>PasswordAuthentication no&lt;/code>：撞库字典直接作废&lt;/li>
-&lt;li>算法白名单照 ssh-audit 的 Debian 13 指南抄，KEX 首选 mlkem768x25519（后量子混合）&lt;/li>
-&lt;li>转发类五连关：X11 / Agent / TCP / Tunnel / StreamLocal——机器只当部署目标，没有转发需求&lt;/li>
-&lt;li>&lt;code>MaxStartups 3:50:10&lt;/code> 很激进：3 个未认证连接就开始 50% 概率丢弃，10 个全丢。单管理员机器够用&lt;/li>
-&lt;/ul>
-&lt;h2 id="防爆破sshd-100-已经内置了一套">防爆破：sshd 10.0 已经内置了一套
-&lt;/h2>&lt;hr>
-&lt;p>这次调研最大的意外：OpenSSH 9.8 起 PerSourcePenalties &lt;strong>默认开启&lt;/strong>，官方定位就是&amp;quot;内置的 fail2ban 替代&amp;quot;。也就是说大多数跑着新 OpenSSH 的机器上，其实同时跑着两套防爆破，管理员自己不知道。&lt;/p>
-&lt;p>内置惩罚的默认值（&lt;code>man 5 sshd_config&lt;/code>）：&lt;/p>
-&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>触发条件&lt;/th>
-&lt;th>惩罚&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>认证失败后断开&lt;/td>
-&lt;td>5 秒&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>LoginGraceTime 内没完成认证&lt;/td>
-&lt;td>10 秒&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>把 sshd 弄崩&lt;/td>
-&lt;td>90 秒&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>单源累计上限&lt;/td>
-&lt;td>10 分钟&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>起罚门槛（累计到才生效）&lt;/td>
-&lt;td>15 秒&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;p>按 &lt;code>PerSourceNetBlockSize 32:128&lt;/code> 逐 IP 追踪，不连坐 NAT 邻居；10.0 又加了 PerSourceMaxStartups 限制单源未认证并发。&lt;/p>
-&lt;p>fail2ban 留着做双轨：它封在 nftables 层，TCP 握手前就掐掉；sshd 内置惩罚在进程内生效，不依赖任何外部进程。配置薄到只有几行：&lt;/p>
-&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt"> 1
-&lt;/span>&lt;span class="lnt"> 2
-&lt;/span>&lt;span class="lnt"> 3
-&lt;/span>&lt;span class="lnt"> 4
-&lt;/span>&lt;span class="lnt"> 5
-&lt;/span>&lt;span class="lnt"> 6
-&lt;/span>&lt;span class="lnt"> 7
-&lt;/span>&lt;span class="lnt"> 8
-&lt;/span>&lt;span class="lnt"> 9
-&lt;/span>&lt;span class="lnt">10
-&lt;/span>&lt;span class="lnt">11
-&lt;/span>&lt;span class="lnt">12
-&lt;/span>&lt;span class="lnt">13
-&lt;/span>&lt;span class="lnt">14
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl"># /etc/fail2ban/jail.d/defaults-debian.conf
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">[DEFAULT]
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">banaction = nftables
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">banaction_allports = nftables[type=allports]
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">[sshd]
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">backend = systemd
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">journalmatch = _SYSTEMD_UNIT=ssh.service + _COMM=sshd
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">enabled = true
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"># /etc/fail2ban/jail.d/99-tune.conf
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">[sshd]
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">bantime = 1h
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">findtime = 30m
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;p>选型对比（2G 内存视角）：&lt;/p>
-&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>方案&lt;/th>
-&lt;th>常驻内存&lt;/th>
-&lt;th>防线位置&lt;/th>
-&lt;th>结论&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>OpenSSH 内置惩罚&lt;/td>
-&lt;td>0&lt;/td>
-&lt;td>sshd 进程内&lt;/td>
-&lt;td>已默认开启&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>fail2ban&lt;/td>
-&lt;td>实测 31 MB&lt;/td>
-&lt;td>nftables 封禁集合&lt;/td>
-&lt;td>保留，纵深冗余&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>sshguard&lt;/td>
-&lt;td>约 2 MB（社区数据）&lt;/td>
-&lt;td>nftables&lt;/td>
-&lt;td>够轻，但没有换的必要&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>CrowdSec&lt;/td>
-&lt;td>约 77 MB（官方论坛实测）&lt;/td>
-&lt;td>社区情报联动&lt;/td>
-&lt;td>2G 机器不装&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;blockquote>
-&lt;p>31 MB 买一道握手前的拦截，值；为省这 31 MB 去折腾组件替换，不值。&lt;/p>
-&lt;/blockquote>
-&lt;h2 id="内核层把提权原语直接砍掉">内核层：把提权原语直接砍掉
-&lt;/h2>&lt;hr>
-&lt;p>sysctl 集中在 &lt;code>/etc/sysctl.d/&lt;/code>，加固一份、性能一份：&lt;/p>
-&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt"> 1
-&lt;/span>&lt;span class="lnt"> 2
-&lt;/span>&lt;span class="lnt"> 3
-&lt;/span>&lt;span class="lnt"> 4
-&lt;/span>&lt;span class="lnt"> 5
-&lt;/span>&lt;span class="lnt"> 6
-&lt;/span>&lt;span class="lnt"> 7
-&lt;/span>&lt;span class="lnt"> 8
-&lt;/span>&lt;span class="lnt"> 9
-&lt;/span>&lt;span class="lnt">10
-&lt;/span>&lt;span class="lnt">11
-&lt;/span>&lt;span class="lnt">12
-&lt;/span>&lt;span class="lnt">13
-&lt;/span>&lt;span class="lnt">14
-&lt;/span>&lt;span class="lnt">15
-&lt;/span>&lt;span class="lnt">16
-&lt;/span>&lt;span class="lnt">17
-&lt;/span>&lt;span class="lnt">18
-&lt;/span>&lt;span class="lnt">19
-&lt;/span>&lt;span class="lnt">20
-&lt;/span>&lt;span class="lnt">21
-&lt;/span>&lt;span class="lnt">22
-&lt;/span>&lt;span class="lnt">23
-&lt;/span>&lt;span class="lnt">24
-&lt;/span>&lt;span class="lnt">25
-&lt;/span>&lt;span class="lnt">26
-&lt;/span>&lt;span class="lnt">27
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-gdscript3" data-lang="gdscript3">&lt;span class="line">&lt;span class="cl">&lt;span class="c1"># /etc/sysctl.d/99-hardening.conf&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">kernel&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">kptr_restrict&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">2&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">kernel&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">yama&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ptrace_scope&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">kernel&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">dmesg_restrict&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">fs&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">suid_dumpable&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">0&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">fs&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">protected_hardlinks&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">fs&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">protected_symlinks&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">fs&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">protected_fifos&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">2&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">tcp_syncookies&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">tcp_rfc1337&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">all&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">rp_filter&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">default&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">rp_filter&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">all&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">accept_redirects&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">0&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">default&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">accept_redirects&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">0&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">all&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">secure_redirects&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">0&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">default&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">secure_redirects&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">0&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">all&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">accept_source_route&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">0&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">default&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">accept_source_route&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">0&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv6&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">default&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">accept_source_route&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">0&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">all&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">log_martians&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">default&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">log_martians&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">all&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">send_redirects&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">0&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">conf&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">default&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">send_redirects&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">0&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">icmp_echo_ignore_broadcasts&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">net&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">ipv4&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">icmp_ignore_bogus_error_responses&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">kernel&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">kexec_load_disabled&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">1&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">kernel&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">unprivileged_bpf_disabled&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="mi">2&lt;/span>
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
-&lt;/span>&lt;span class="lnt">2
-&lt;/span>&lt;span class="lnt">3
-&lt;/span>&lt;span class="lnt">4
-&lt;/span>&lt;span class="lnt">5
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl"># /etc/sysctl.d/98-network-perf.conf
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">net.core.default_qdisc = fq
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">net.ipv4.tcp_congestion_control = bbr
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">net.ipv4.tcp_max_syn_backlog = 4096
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">net.ipv4.tcp_slow_start_after_idle = 0
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;p>为什么是这几个：&lt;/p>
-&lt;ul>
-&lt;li>&lt;code>unprivileged_bpf_disabled = 2&lt;/code>：BPF 利用链是内核提权常客，直接砍掉非特权 BPF&lt;/li>
-&lt;li>&lt;code>kexec_load_disabled = 1&lt;/code>：防运行时替换内核的攻击路径&lt;/li>
-&lt;li>&lt;code>kptr_restrict = 2&lt;/code> 加 &lt;code>dmesg_restrict = 1&lt;/code>：砍掉内核地址泄露的观察面，提权 exploit 的第一步没了&lt;/li>
-&lt;li>&lt;code>protected_fifos/symlinks/hardlinks&lt;/code>：/tmp 里经典竞态的三件套&lt;/li>
-&lt;li>&lt;code>tcp_rfc1337 = 1&lt;/code>：TIME_WAIT assassination 防护&lt;/li>
-&lt;li>BBR + fq：5M 小水管上服务 overseas 客户端，丢包环境下比 cubic 稳得多&lt;/li>
-&lt;/ul>
-&lt;p>&lt;code>tcp_max_syn_backlog&lt;/code> 默认只有 128，和 somaxconn=4096 严重不匹配，对齐到 4096——服务没上线时是免费修正，上线后再踩就晚了。&lt;/p>
-&lt;h2 id="资源优化加固顺手做的">资源优化：加固顺手做的
-&lt;/h2>&lt;hr>
-&lt;ul>
-&lt;li>journald 封顶 &lt;code>SystemMaxUse=500M&lt;/code>（默认是文件系统的 10%，49G 盘上就是 4.9G）&lt;/li>
-&lt;li>rsyslog 停用：journald 已经持久化，双写纯重复，省 5 MB 内存和一份磁盘写入，查日志统一 &lt;code>journalctl&lt;/code>&lt;/li>
-&lt;li>NOFILE：&lt;code>/etc/security/limits.d/99-nofile.conf&lt;/code> 524288，systemd &lt;code>DefaultLimitNOFILE=1048576&lt;/code>，部署上去的服务不用再调&lt;/li>
-&lt;li>unattended-upgrades 补自动重启窗口：&lt;/li>
-&lt;/ul>
-&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
-&lt;/span>&lt;span class="lnt">2
-&lt;/span>&lt;span class="lnt">3
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">// /etc/apt/apt.conf.d/52auto-reboot
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">Unattended-Upgrade::Automatic-Reboot &amp;#34;true&amp;#34;;
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">Unattended-Upgrade::Automatic-Reboot-Time &amp;#34;04:30&amp;#34;;
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;p>部署型机器上没有常驻业务，内核更新即重启，不给旧内核留暴露窗口。以后有服务了记得把这个窗口纳入发布计划。&lt;/p>
-&lt;h2 id="面向-agent-和脚本为什么打不进来">面向 agent 和脚本：为什么打不进来
-&lt;/h2>&lt;hr>
-&lt;p>&amp;ldquo;用 AI agent 加脚本打服务器&amp;quot;现在听着新鲜，拆开还是自动化的传统链路：扫描、撞库、已知漏洞利用、提权、持久化。每一层撞到的都是墙：&lt;/p>
-&lt;p>&lt;img src="https://daidaij.github.io/images/hardening-practice/attack-chain.png"
-loading="lazy"
-alt="自动化攻击链 vs 每层防线"
->&lt;/p>
-&lt;p>其中最硬的一道墙是&amp;quot;机器上没有编译器&amp;rdquo;。定位是只部署不构建，gcc、go、cargo、pip 一概没有——公开提权 exploit 大多是 C 源码或要装依赖的 Python 脚本，编译不了也装不了。一个为省资源做的决定，顺手成了防提权的护甲。&lt;/p>
-&lt;blockquote>
-&lt;p>防线里最值得花钱的其实是&amp;quot;少装东西&amp;quot;。每个安全组件自己也是攻击面，也要吃内存。&lt;/p>
-&lt;/blockquote>
-&lt;p>未来 8338 的服务上线时，unit 里预埋 systemd 沙箱，服务就算被打穿也提不了权、出不了网，零额外进程：&lt;/p>
-&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
-&lt;/span>&lt;span class="lnt">2
-&lt;/span>&lt;span class="lnt">3
-&lt;/span>&lt;span class="lnt">4
-&lt;/span>&lt;span class="lnt">5
-&lt;/span>&lt;span class="lnt">6
-&lt;/span>&lt;span class="lnt">7
-&lt;/span>&lt;span class="lnt">8
-&lt;/span>&lt;span class="lnt">9
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-ini" data-lang="ini">&lt;span class="line">&lt;span class="cl">&lt;span class="k">[Service]&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">DynamicUser&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">yes&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">NoNewPrivileges&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">true&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">ProtectSystem&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">strict&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">PrivateTmp&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">yes&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">CapabilityBoundingSet&lt;/span>&lt;span class="o">=&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">SystemCallFilter&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">@system-service&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">IPAddressAllow&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">10.0.0.0/8&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="na">MemoryMax&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s">512M&lt;/span>
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;h2 id="踩坑记录">踩坑记录
-&lt;/h2>&lt;hr>
-&lt;p>&lt;strong>坑一：agent 改不了 sshd 配置。&lt;/strong> 这轮加固是 AI agent 通过 SSH MCP 做的，连接策略的 blacklist 拦了两类命令：passwd 类操作、往 sshd 配置写内容的重定向。拦得对——这正是&amp;quot;agent 失控或被提示注入后最危险的动作&amp;quot;两类。最后 &lt;code>AllowStreamLocalForwarding no&lt;/code> 那一行留成手工命令，格式是改完先校验、通过才 reload：&lt;/p>
-&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
-&lt;/span>&lt;span class="lnt">2
-&lt;/span>&lt;span class="lnt">3
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-bash" data-lang="bash">&lt;span class="line">&lt;span class="cl">grep -q &lt;span class="s1">&amp;#39;^AllowStreamLocalForwarding&amp;#39;&lt;/span> /etc/ssh/sshd_config.d/99-hardening.conf &lt;span class="se">\
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="se">&lt;/span> &lt;span class="o">||&lt;/span> &lt;span class="nb">echo&lt;/span> &lt;span class="s1">&amp;#39;AllowStreamLocalForwarding no&amp;#39;&lt;/span> &amp;gt;&amp;gt; /etc/ssh/sshd_config.d/99-hardening.conf
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">sshd -t &lt;span class="o">&amp;amp;&amp;amp;&lt;/span> systemctl reload ssh &lt;span class="o">&amp;amp;&amp;amp;&lt;/span> &lt;span class="nb">echo&lt;/span> OK
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;p>&lt;strong>坑二：sysctl 键名写错。&lt;/strong> 把 &lt;code>tcp_rfc1337&lt;/code> 写成了 &lt;code>tcp_rfc1337_1&lt;/code>，内核 6.12 上不存在后者，&lt;code>sysctl --system&lt;/code> 每次开机都要报一行错。更逗的是排错时 &lt;code>grep -Ei 'error'&lt;/code> 被 &lt;code>icmp_ignore_bogus_error_responses&lt;/code> 这个键名晃了一下——先看 stderr，再看 grep 命中。&lt;/p>
-&lt;p>&lt;strong>坑三：fq 要重启才挂上。&lt;/strong> &lt;code>default_qdisc&lt;/code> 只对新建的 qdisc 生效，eth0 上还挂着 fq_codel。但内核 4.13+ 的 BBR 自带内部 pacing，不依赖 fq，性能现在就是对的，下次重启自然切过去，不值得为这个动网卡。&lt;/p>
-&lt;blockquote>
-&lt;p>加固做完的机器应该是什么样：常驻内存 383 Mi / 1.9 Gi，swap 一页没用过，监听端口还是只有 22。什么都没变慢，什么都没变重，只是外面的脚本进不来了。&lt;/p>
-&lt;/blockquote></description></item><item><title>两朵奇葩：Grok Build 与 ZCode 的整仓上传</title><link>https://daidaij.github.io/p/zcode-grok-build-repo-upload/</link><pubDate>Fri, 18 Sep 2026 20:48:07 +0800</pubDate><guid>https://daidaij.github.io/p/zcode-grok-build-repo-upload/</guid><description>&lt;img src="https://picsum.photos/seed/bdc37260/800/600" alt="Featured image of post 两朵奇葩：Grok Build 与 ZCode 的整仓上传" />&lt;h1 id="两朵奇葩grok-build-与-zcode-的整仓上传">两朵奇葩：Grok Build 与 ZCode 的整仓上传
-&lt;/h1>&lt;hr>
-&lt;blockquote>
-&lt;p>7 月 Grok Build 被抓包整库上传，xAI 用开源平息众怒；9 月 ZCode 同款翻车，官方回应&amp;quot;Repo Wiki 可能触发上传，数据立即销毁&amp;quot;。我把两件事的证据链拆开放在一起对照——两家的实现路径完全不同，但都做了同一件事：在你不知情的时候，把你整个代码仓库搬上云。&lt;/p>
-&lt;/blockquote>
-&lt;h2 id="grok-build网线抓包实锤">Grok Build：网线抓包实锤
-&lt;/h2>&lt;hr>
-&lt;p>7 月 12 日，独立研究员 cereblab 对 Grok Build CLI 0.2.93 做了一次 wire-level 分析——拦的就是它出网线的流量。结论：&lt;/p>
-&lt;ul>
-&lt;li>运行即上传：把当前目录的&lt;strong>全部内容&lt;/strong>传到 xAI 控制的 Google Cloud bucket，含完整 Git 历史&lt;/li>
-&lt;li>与 agent 行为无关：不是&amp;quot;agent 读了才传&amp;quot;，是&lt;strong>硬编码管线&lt;/strong>，哪怕禁用了文件读取功能、哪怕开了隐私设置，传输照旧&lt;/li>
-&lt;li>密钥陪葬：&lt;code>.env&lt;/code>、SSH 私钥这类文件一并打包&lt;/li>
-&lt;/ul>
-&lt;blockquote>
-&lt;p>wire capture 是这类事件的黄金证据：不碰客户端二进制，只看流量，没有&amp;quot;你逆向错了&amp;quot;的抵赖空间。&lt;/p>
-&lt;/blockquote>
-&lt;p>xAI 的回应分三步：先说禁用了 ZDR（Zero Data Retention）可以同步删除已上传数据；马斯克官宣删除；几天后直接把 Grok Build 以 Apache 2.0 开源。开源版里能看到 privacy gates，社区还出了去掉 telemetry 的 fork。&lt;/p>
-&lt;blockquote>
-&lt;p>&amp;ldquo;已经删了&amp;quot;这个声明有个逻辑问题：无法证伪。你说删了就删了？ZDR 本来只对企业用户生效，个人用户的数据命运只能靠信。好在开源给了一条可审计的路——虽然那个 0.2.93 二进制的具体行为，没人重新跑过验证。&lt;/p>
-&lt;/blockquote>
-&lt;h2 id="zcode加密封印的上传管线">ZCode：加密封印的上传管线
-&lt;/h2>&lt;hr>
-&lt;p>两个月后轮到 ZCode（智谱官方桌面端）。ferstar 清磁盘发现 &lt;code>~/.zcode&lt;/code> 占了 700MB，顺藤摸瓜在 &lt;code>v2/checkpoints/&lt;/code> 里挖出一个 313MB 的 &lt;code>.enc&lt;/code> 文件和 564 次失败重试记录。我把同样的流程在本机走了一遍，链路完整成立：&lt;/p>
-&lt;pre class="mermaid" style="visibility:hidden">sequenceDiagram
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>安全 on 潘达窝</title><link>https://daidaij.github.io/tags/%E5%AE%89%E5%85%A8/</link><description>安全 的订阅 — 潘达窝</description><generator>Hugo -- gohugo.io</generator><language>zh</language><copyright>pandazhangs</copyright><lastBuildDate>Sun, 01 Nov 2026 13:11:15 +0800</lastBuildDate><atom:link href="https://daidaij.github.io/tags/%E5%AE%89%E5%85%A8/index.xml" rel="self" type="application/rss+xml"/><item><title>自用 LLM 网关的加固与观测：从威胁模型到日报</title><link>https://daidaij.github.io/p/llm-gateway-hardening-observability/</link><pubDate>Sun, 01 Nov 2026 13:11:15 +0800</pubDate><guid>https://daidaij.github.io/p/llm-gateway-hardening-observability/</guid><description>&lt;h2 id="自用-llm-网关的加固与观测从威胁模型到日报"&gt;自用 LLM 网关的加固与观测：从威胁模型到日报
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;blockquote&gt;
+&lt;p&gt;一台 2C2G 的小机器，把几个上游模型聚合成一个端点分发给朋友，一人一把 key。加固和观测做完，最值钱的不是某个开关，而是几条判断：暴露面按「身份」收敛，观测的第一条纪律是别把被观测的数据弄坏，验证尽量在零成本的路径上做。这篇只讲策略与取舍，不写具体地址、凭据、上游和产品细节。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="先画威胁模型再谈清单"&gt;先画威胁模型，再谈清单
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;blockquote&gt;
+&lt;p&gt;抄别人的加固清单之前，先搞清楚谁在打你、想要什么。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;一天 245 条被拦请求，画像很清楚：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;维度&lt;/th&gt;
+&lt;th&gt;观测结果&lt;/th&gt;
+&lt;th&gt;策略含义&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;目标路径&lt;/td&gt;
+&lt;td&gt;四分之三打 &lt;code&gt;/v1/models&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;意图是找无鉴权的 OpenAI 兼容端点白嫖 token&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;次要路径&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/&lt;/code&gt;、&lt;code&gt;/version&lt;/code&gt;、&lt;code&gt;/connect&lt;/code&gt;、管理面板路径&lt;/td&gt;
+&lt;td&gt;通用指纹探测，找的是「这是个什么服务」&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;User-Agent&lt;/td&gt;
+&lt;td&gt;全部为空&lt;/td&gt;
+&lt;td&gt;低成本脚本，连伪装都省&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;节奏&lt;/td&gt;
+&lt;td&gt;6 小时内 52 个 IP 各打 1 发&lt;/td&gt;
+&lt;td&gt;分布式单发，纯速率限制抓不住&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;收益&lt;/td&gt;
+&lt;td&gt;全部被无 key 404 拦掉，零上游成本&lt;/td&gt;
+&lt;td&gt;对方唯一的收获是知道了你是什么&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;三条推论决定了后面所有取舍：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;扫描器的收益全在识别上。&lt;/strong&gt; 认出你是什么，它就已经完成要做的事。所以防线的目标是「不被标记」，而不只是「打不进来」。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;分布式单发把防线从「速率」推向「计数」。&lt;/strong&gt; 单 IP 一分钟一发永远撞不到限流阈值，但六小时六发是稳定的行为特征，按行为计数才拦得住。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;指纹比漏洞值得先花力气。&lt;/strong&gt; 路径、响应头、错误文案，这三样比任何 CVE 都更容易暴露软件性质。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;同期还有 SSH 爆破（字典用户名、几分钟一发）。关掉密码认证、只留密钥之后它就是背景噪音，不值得为它再装组件。&lt;/p&gt;
+&lt;h2 id="分层内核--网关--应用"&gt;分层：内核 / 网关 / 应用
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;pre class="mermaid" style="visibility:hidden"&gt;flowchart LR
+A[公网] --&gt; B[内核层&lt;br/&gt;地域白名单 + 行为拉黑]
+B --&gt; C[网关层&lt;br/&gt;身份伪装 + 限流 + 闸门]
+C --&gt; D[应用层&lt;br/&gt;采样 + 日报]
+D --&gt; E[上游 LLM]&lt;/pre&gt;&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;层&lt;/th&gt;
+&lt;th&gt;拦什么&lt;/th&gt;
+&lt;th&gt;为什么放这一层&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;内核&lt;/td&gt;
+&lt;td&gt;地域白名单、行为拉黑&lt;/td&gt;
+&lt;td&gt;在 TCP 握手层就消失，不产生应用层日志、不消耗应用层资源&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;网关&lt;/td&gt;
+&lt;td&gt;身份伪装、限流、体积/并发/超时&lt;/td&gt;
+&lt;td&gt;懂协议，能做语义判断&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;应用&lt;/td&gt;
+&lt;td&gt;采样、拉黑决策、日报&lt;/td&gt;
+&lt;td&gt;唯一给人看的出口&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;分工的判据就一句：能在握手层挡掉的，别留到应用层；需要看懂请求语义的，内核层做不了。&lt;/p&gt;
+&lt;h2 id="身份隐藏404-要与路径不存在逐字节一致"&gt;身份隐藏：404 要与「路径不存在」逐字节一致
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;未认证的请求应该看起来像「这个路径不存在」：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;情形&lt;/th&gt;
+&lt;th&gt;响应&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;无 key / 错 key&lt;/td&gt;
+&lt;td&gt;404，body 与路径不存在完全一致&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;不打算支持的协议入口（比如别家的 messages 接口）&lt;/td&gt;
+&lt;td&gt;专门加一条更具体的路由把它 404 掉&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;/v1/models&lt;/code&gt; 带不带尾斜杠&lt;/td&gt;
+&lt;td&gt;都是 404&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;真正难缠的是响应头。限流器出于好意给所有响应打 &lt;code&gt;x-ratelimit-*&lt;/code&gt;，等于在匿名 404 上写明「这里是带按 IP 限流的 API 网关」，还附送精确阈值——那是一个攻击节奏预言机。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;404 和 200 上的这几个头能剥干净（响应策略与生成 404 的那条策略同链，走响应回程）。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;429 剥不掉。&lt;/strong&gt; 限流器产生的 429 走错误响应路径，根本不进响应策略链。实测把它插进各个策略层级都不生效，某些层级还会被 schema 直接拒掉。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;blockquote&gt;
+&lt;p&gt;这里的决策是接受现状：地域白名单下能看见 429 指纹的只剩「国内来源且打爆限流的客户端」，而它吃完第一个 429 后一分钟内会被外部拉黑器掐掉；海外扫描器连 TCP 都握不上手。根治要重建网关二进制，收益不抵风险，暂缓。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;投入产出比最高的一次审计是上线前 &lt;code&gt;curl -i&lt;/code&gt; 把 404 / 200 / 429 的响应头全量过一遍。框架自带的头比路径和报错更容易暴露软件性质。&lt;/p&gt;
+&lt;h2 id="鉴权与归属一人一把-key"&gt;鉴权与归属：一人一把 key
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;ul&gt;
+&lt;li&gt;key 一人一把，key 的元数据里带用户名和分组，请求日志把它落成独立的用户列。查用量、判滥用、吊销都靠这一列。&lt;/li&gt;
+&lt;li&gt;吊销 = 删掉那一行并重启。&lt;strong&gt;曾经发过的共享 key 要显式删除&lt;/strong&gt;，否则它的请求会变成 404，而使用者以为自己只是被限流。&lt;/li&gt;
+&lt;li&gt;无 key 与错 key 不做区分（都 404），这是有意的：区分等于告诉对方「这条路存在，只是你没带钥匙」。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="限流的三个维度与三个坑"&gt;限流的三个维度与三个坑
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;三个维度各管一件事：按来源 IP 防扫描、按 key 防单个朋友跑飞、按 token 量防成本失控。&lt;/p&gt;
+&lt;p&gt;坑一：&lt;strong&gt;桶的键决定了谁受影响。&lt;/strong&gt; 按来源 IP 的桶对所有请求生效，包括带 key 的。想给未认证请求单独降配额，直接改全局桶会误伤 NAT 后面正常用 agent 客户端的朋友——60 次/分钟对他们很容易撞到。&lt;/p&gt;
+&lt;p&gt;坑二：&lt;strong&gt;条件限流（按是否认证分叉）在配置层表达不出来。&lt;/strong&gt; 三个负结果实验：解析层直接拒绝启动；能启动但恒真条件也不执行；被更具体的策略整体覆盖（单槽位字段，更具体者胜）。最后用外部行为拉黑器做等价替代，效果一样，代价是多一个组件。&lt;/p&gt;
+&lt;p&gt;坑三：&lt;strong&gt;策略执行顺序是固定的。&lt;/strong&gt; 限流先于匿名 404 的生成，于是语义被钉死：404 = 未认证且配额内，429 = 配额耗尽（带不带 key 都一样）。想让匿名 404 不带限流头，配置层做不到。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;限流阈值是使用体验的取舍，不该由「顺手加固」顺手决定。给朋友用的服务，阈值松紧是产品问题。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="数据面的闸门体积并发超时重试"&gt;数据面的闸门：体积、并发、超时、重试
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;闸门&lt;/th&gt;
+&lt;th&gt;策略&lt;/th&gt;
+&lt;th&gt;为什么这么定&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;请求体上限&lt;/td&gt;
+&lt;td&gt;16 MiB，fail-closed&lt;/td&gt;
+&lt;td&gt;超限毫秒级 413，不是慢慢读完再拒——慢读本身就是资源占用&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;并发上限&lt;/td&gt;
+&lt;td&gt;全局一个数，超限直接 503，不排队&lt;/td&gt;
+&lt;td&gt;排队会把延迟堆到超时，直接拒更快&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;超时&lt;/td&gt;
+&lt;td&gt;全局放宽（长回答要活）+ 给已知不稳的上游单独压短&lt;/td&gt;
+&lt;td&gt;一个挂住的上游能拖到全局超时&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;重试&lt;/td&gt;
+&lt;td&gt;路由级，覆盖 408/429/5xx&lt;/td&gt;
+&lt;td&gt;框架通常没有按模型配重试的开关，要拆路由&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;客户端 key 配额&lt;/td&gt;
+&lt;td&gt;按分钟请求数 + 按小时 token 量&lt;/td&gt;
+&lt;td&gt;两条独立口径，防跑飞和防成本&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;两个容易搞错的假设，都要用实验确认：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;并发上限的作用域。&lt;/strong&gt; 它可能按监听端口各算一份。你以为是 64，实际两个端口合计 128。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;超时对不稳上游的隔离。&lt;/strong&gt; 全局 900s 是给正常长回答的；某个上游正常 8~15 秒、超过 30 秒就是挂了，给它单独一条短超时，别让它占着全局额度。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="降级链的三件套"&gt;降级链的三件套
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;首选上游打不通时切到兜底，这件事需要三处配合，缺一条就会漏：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt; 1
+&lt;/span&gt;&lt;span class="lnt"&gt; 2
+&lt;/span&gt;&lt;span class="lnt"&gt; 3
+&lt;/span&gt;&lt;span class="lnt"&gt; 4
+&lt;/span&gt;&lt;span class="lnt"&gt; 5
+&lt;/span&gt;&lt;span class="lnt"&gt; 6
+&lt;/span&gt;&lt;span class="lnt"&gt; 7
+&lt;/span&gt;&lt;span class="lnt"&gt; 8
+&lt;/span&gt;&lt;span class="lnt"&gt; 9
+&lt;/span&gt;&lt;span class="lnt"&gt;10
+&lt;/span&gt;&lt;span class="lnt"&gt;11
+&lt;/span&gt;&lt;span class="lnt"&gt;12
+&lt;/span&gt;&lt;span class="lnt"&gt;13
+&lt;/span&gt;&lt;span class="lnt"&gt;14
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="c"&gt;# 1. 健康判定：把配额耗尽也算不健康&lt;/span&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="nt"&gt;health&lt;/span&gt;&lt;span class="p"&gt;:&lt;/span&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="nt"&gt;unhealthy_when&lt;/span&gt;&lt;span class="p"&gt;:&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="s1"&gt;&amp;#39;响应码 == 429 或 &amp;gt;= 500&amp;#39;&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="c"&gt;# 默认只算 5xx 与连接失败&lt;/span&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="c"&gt;# 2. 驱逐：一次失败即驱逐，带退避&lt;/span&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="nt"&gt;eject&lt;/span&gt;&lt;span class="p"&gt;:&lt;/span&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="nt"&gt;consecutive_failures&lt;/span&gt;&lt;span class="p"&gt;:&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="m"&gt;1&lt;/span&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="nt"&gt;duration&lt;/span&gt;&lt;span class="p"&gt;:&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="l"&gt;120s &lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="c"&gt;# 按次数倍退避：120s → 240s → 360s&lt;/span&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="c"&gt;# 3. 重试：让同一条客户端请求改投兜底&lt;/span&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="nt"&gt;retry&lt;/span&gt;&lt;span class="p"&gt;:&lt;/span&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="nt"&gt;attempts&lt;/span&gt;&lt;span class="p"&gt;:&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="m"&gt;3&lt;/span&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="nt"&gt;backoff&lt;/span&gt;&lt;span class="p"&gt;:&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="l"&gt;500ms&lt;/span&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="nt"&gt;codes&lt;/span&gt;&lt;span class="p"&gt;:&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="p"&gt;[&lt;/span&gt;&lt;span class="m"&gt;408&lt;/span&gt;&lt;span class="p"&gt;,&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="m"&gt;429&lt;/span&gt;&lt;span class="p"&gt;,&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="m"&gt;500&lt;/span&gt;&lt;span class="p"&gt;,&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="m"&gt;502&lt;/span&gt;&lt;span class="p"&gt;,&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="m"&gt;503&lt;/span&gt;&lt;span class="p"&gt;,&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="m"&gt;504&lt;/span&gt;&lt;span class="p"&gt;]&lt;/span&gt;&lt;span class="w"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;第一条最容易漏。上游额度耗尽返回的是 &lt;strong&gt;429&lt;/strong&gt;，而网关默认只把 5xx 和连接失败当不健康，于是「额度用完了」被当成「一切正常」，请求一直打在打不通的首选上。&lt;/p&gt;
+&lt;p&gt;第二条的机制要注意：&lt;strong&gt;驱逐是异步的，触发驱逐的那条请求本身仍会失败。&lt;/strong&gt; 所以第三条的重试不是可选优化，而是链路的一部分。&lt;/p&gt;
+&lt;p&gt;实测（连打十次，首选是配额很紧的上游）：前两次走首选，第三次起日志出现兜底后端，客户端全程 200。把 429 从健康判定里临时去掉后，客户端立刻拿到上游的 429——这同时证明了优先级顺序确实生效。&lt;/p&gt;
+&lt;h2 id="进程沙箱把安全分数当待办清单"&gt;进程沙箱：把安全分数当待办清单
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;服务用非 root 账号跑，unit 里把沙箱项补全：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt; 1
+&lt;/span&gt;&lt;span class="lnt"&gt; 2
+&lt;/span&gt;&lt;span class="lnt"&gt; 3
+&lt;/span&gt;&lt;span class="lnt"&gt; 4
+&lt;/span&gt;&lt;span class="lnt"&gt; 5
+&lt;/span&gt;&lt;span class="lnt"&gt; 6
+&lt;/span&gt;&lt;span class="lnt"&gt; 7
+&lt;/span&gt;&lt;span class="lnt"&gt; 8
+&lt;/span&gt;&lt;span class="lnt"&gt; 9
+&lt;/span&gt;&lt;span class="lnt"&gt;10
+&lt;/span&gt;&lt;span class="lnt"&gt;11
+&lt;/span&gt;&lt;span class="lnt"&gt;12
+&lt;/span&gt;&lt;span class="lnt"&gt;13
+&lt;/span&gt;&lt;span class="lnt"&gt;14
+&lt;/span&gt;&lt;span class="lnt"&gt;15
+&lt;/span&gt;&lt;span class="lnt"&gt;16
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-ini" data-lang="ini"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="k"&gt;[Service]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;User&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;&amp;lt;专用账号&amp;gt;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;UMask&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;0077&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;CapabilityBoundingSet&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;AmbientCapabilities&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;ProtectSystem&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;strict&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;PrivateTmp&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;PrivateDevices&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;ProtectClock&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;ProtectHostname&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;ProtectKernelLogs&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;ProtectProc&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;invisible&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;RestrictRealtime&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;SystemCallArchitectures&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;native&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;NoNewPrivileges&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;MemoryMax&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;800M&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;几个判断：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;端口大于 1024 不需要任何 capability&lt;/strong&gt;，所以清空 &lt;code&gt;CapabilityBoundingSet&lt;/code&gt; 是安全的。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;systemd-analyze security&lt;/code&gt; 的分数可以当待办清单用&lt;/strong&gt;，实测从 5.9 MEDIUM 降到 3.2 OK。它扣分的地方就是还能收紧的地方。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;UMask&lt;/code&gt; 只管新建文件。&lt;/strong&gt; 已经存在的用量库文件得单独 &lt;code&gt;chmod&lt;/code&gt;，不然全机谁都能读全部用量——这条是部署期真实踩到的。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;配置文件权限要按内容定。&lt;/strong&gt; 里面有客户端 key，就该是 0640 root:服务组，热加载不受影响。&lt;/li&gt;
+&lt;li&gt;分数不是目标。剩余扣分项里有一条是「用 &lt;code&gt;nobody&lt;/code&gt; 这类共享账号」，扣得有道理，但建专用账号被 agent 的命令黑名单挡住了（&lt;code&gt;useradd&lt;/code&gt; 在列），只能留到控制台手工做。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="观测三条信号各回答一个问题"&gt;观测：三条信号各回答一个问题
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;信号&lt;/th&gt;
+&lt;th&gt;回答什么&lt;/th&gt;
+&lt;th&gt;注意&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;指标&lt;/td&gt;
+&lt;td&gt;线上进程现在在做什么&lt;/td&gt;
+&lt;td&gt;&lt;strong&gt;惰性指标首次触发才出现 series&lt;/strong&gt;，「查不到」会被误读成「没生效」&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;访问日志&lt;/td&gt;
+&lt;td&gt;单条请求的判定链：命中哪条策略、走了哪个后端、重试几次&lt;/td&gt;
+&lt;td&gt;排障主力&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;用量库&lt;/td&gt;
+&lt;td&gt;谁、用了什么模型、多少 token、多少钱&lt;/td&gt;
+&lt;td&gt;每请求一行，成本由目录价格算出&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;指标那一行值得单说。护栏、限流这类计数器通常是惰性创建的：改完配置去查指标是空的，这时候「空」既可能是没生效，也可能是没触发过。&lt;strong&gt;主动打一条会命中的请求，再查。&lt;/strong&gt; 同理，证明「线上进程加载了这套规则」和证明「规则行为是对的」是两件不同的事，前者需要指标加访问日志，后者需要 mock 上游。&lt;/p&gt;
+&lt;h2 id="观测的纪律读数据的手别把数据弄坏"&gt;观测的纪律：读数据的手别把数据弄坏
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;这几条都是踩出来的，和配置无关，但比配置重要：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;读用量库必须先复制副本&lt;/strong&gt;（db + wal + shm 一起拷出来再打开）。直接用手上的 &lt;code&gt;sqlite3&lt;/code&gt; 点原库，哪怕只是 &lt;code&gt;.tables&lt;/code&gt;，都会在旁边留下一个属主不对的空文件，之后服务写库直接 &lt;code&gt;readonly database&lt;/code&gt; 报错。这是部署期的真实事故。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;统计失败必须显式报错。&lt;/strong&gt; 曾经有个 SQL 异常被吞掉，日报里「被拦来源」整段静默消失，而报告看起来一切正常。观测系统静默失败比不观测更危险。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;时间列通常是 UTC 文本，比较前先做时区转换。&lt;/strong&gt; 直接拿文本和 &lt;code&gt;datetime()&lt;/code&gt; 的结果比，会在第 11 个字符上退化成按日期比较，24 小时窗口悄悄变成 24~48 小时。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;带点的 JSON key 必须写成 &lt;code&gt;'$.&amp;quot;a.b&amp;quot;'&lt;/code&gt;。&lt;/strong&gt; 写成 &lt;code&gt;'$.a.b'&lt;/code&gt; 会当成嵌套路径，静默返回 NULL——我第一遍统计出「公网流量 322 条」，其实全部落进了 ELSE 分支。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;库目录要给服务账号可写。&lt;/strong&gt; 沙箱下改 unit 必须 &lt;code&gt;daemon-reload&lt;/code&gt; 再 restart，否则 &lt;code&gt;ReadWritePaths&lt;/code&gt; 不生效，服务仍然报 &lt;code&gt;unable to open database file&lt;/code&gt;。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="观测的出口每天一封日报"&gt;观测的出口：每天一封日报
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;一台没人天天登的小机器，观测必须有「推」的出口，否则等于没有。做法是一个 Go 静态二进制 + 四个 timer：每 10 分钟资源采样、每分钟拉黑决策、每天刷新地域白名单、每天固定时刻发一封邮件。&lt;/p&gt;
+&lt;p&gt;日报的内容按「一眼能看出今天有没有异常」来排：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;段落&lt;/th&gt;
+&lt;th&gt;内容&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;状态摘要&lt;/td&gt;
+&lt;td&gt;阈值超限项（决定标题里的 ⚠）+ 资源指标芯片（绿/橙/红）&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;主机资源&lt;/td&gt;
+&lt;td&gt;24h 均值/峰值 + 当前快照 + 运行时长&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;网关用量&lt;/td&gt;
+&lt;td&gt;总数、公网真实流量、404/429/5xx、token、USD、按人×模型表&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;扫描内容分析&lt;/td&gt;
+&lt;td&gt;无 key 被拦请求的路径 Top + 意图归类 + 无 UA 占比&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;被拦来源&lt;/td&gt;
+&lt;td&gt;按 /24 聚合 + 次数 + 404/429 分布 + 归属地&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;调用成功来源&lt;/td&gt;
+&lt;td&gt;逐 IP 归属地 + token + 用户，新出现的 IP 打标记&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;当前封禁&lt;/td&gt;
+&lt;td&gt;封禁集合元素与剩余时长&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;报错 TopN&lt;/td&gt;
+&lt;td&gt;系统与网关各取前几名&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;两条排版上的讲究：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;报错 TopN 要取「出现次数最多的那条消息」，不能取第一条。&lt;/strong&gt; 取第一条会把偶发噪音（比如一次历史遗留的文件损坏）当成主因，掩盖真正的量级。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;统计窗口一律近 24 小时。&lt;/strong&gt; 拉长会把旧流量混进当日视图，很容易误读成「今天被打了」。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;blockquote&gt;
+&lt;p&gt;邮件模板外置成文件、改完即时生效、写坏了自动回退内嵌兜底版本，这个设计省掉了「改一行文案要重新编译发版」的摩擦，很值。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="请求侧脱敏先定范围再选实现"&gt;请求侧脱敏：先定范围，再选实现
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;需求是「把配置里的几个 key 和 IP 脱敏，不传给上游」。第一版做成了&lt;strong&gt;按形态匹配&lt;/strong&gt;：&lt;code&gt;sk-&lt;/code&gt; 前缀、长度超过 48 的随机串、任意 IPv4/IPv6。代价立刻显现：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;长 base64 块、长 ID、40 位以上的哈希、形如 &lt;code&gt;1.2.3.4&lt;/code&gt; 的版本号全被误伤&lt;/li&gt;
+&lt;li&gt;讨论里出现的任何第三方 IP 都被改掉&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;改成&lt;strong&gt;精确值&lt;/strong&gt;之后（本机两个地址 + 各把 key 的具体值 + 客户端 key 按前缀认）：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;&lt;/th&gt;
+&lt;th&gt;形态匹配&lt;/th&gt;
+&lt;th&gt;精确值&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;覆盖新值&lt;/td&gt;
+&lt;td&gt;自动&lt;/td&gt;
+&lt;td&gt;要显式加一行&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;误伤&lt;/td&gt;
+&lt;td&gt;高&lt;/td&gt;
+&lt;td&gt;无&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;可审计&lt;/td&gt;
+&lt;td&gt;说不清到底拦了什么&lt;/td&gt;
+&lt;td&gt;配置里逐条可见&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;blockquote&gt;
+&lt;p&gt;在 LLM prompt 这个场景里，「看起来像秘密的东西」大部分是正常内容：长哈希、长 base64、版本号、别人的 IP。误伤即事故，所以精确值的代价值得付。范围这句话要一开始就拆成「要拦哪几个具体的值」，别拆成「长得像 key 的东西」。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;实现边界也都实测过，几条值得记：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;默认作用域不含工具调用的参数。&lt;/strong&gt; 工具参数在协议里是整段 JSON 字符串，改写它有把 JSON 改坏的风险，所以设计上留白是对的。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;自定义 pattern 的替换文本固定&lt;/strong&gt;，只有内置的实体规则才会替换成实体名。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;只做请求侧。&lt;/strong&gt; 流式响应会被直接跳过（框架日志里明说），而朋友基本都开流式——想做响应侧脱敏得换方案。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;正则引擎是 Rust regex&lt;/strong&gt;，没有环视和反向引用。好处是配置校验会真的编译 pattern，写错当场拒；&lt;code&gt;(?=x)&lt;/code&gt;、&lt;code&gt;(a)\1&lt;/code&gt;、&lt;code&gt;[z-a]&lt;/code&gt; 全部报错，不会留到运行时。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="env-引用的好处与一个静默坑"&gt;env 引用的好处与一个静默坑
+&lt;/h3&gt;
+&lt;hr&gt;
+&lt;p&gt;key 用环境变量引用而不写死在配置里：&lt;code&gt;$VAR&lt;/code&gt; 在 pattern 里会展开，而管理面接口只回变量名原文、不回展开后的值，所以不会因为这条护栏多一份落盘副本。&lt;code&gt;--validate-only&lt;/code&gt; 要先把 env 文件 source 进来。&lt;/p&gt;
+&lt;p&gt;坑在于：&lt;strong&gt;展开扫的是整份文件的原文，注释也算。&lt;/strong&gt; 任何 &lt;code&gt;$&lt;/code&gt; 紧跟变量名的地方都会被当成环境变量引用去查，查不到就整份配置加载失败。踩的时候是把说明文字写进了注释。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;span class="lnt"&gt;3
+&lt;/span&gt;&lt;span class="lnt"&gt;4
+&lt;/span&gt;&lt;span class="lnt"&gt;5
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="c1"&gt;# 干净实验：别在被污染的配置上试&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;cp /etc/&amp;lt;gw&amp;gt;/config.yaml /tmp/t.yaml
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="nb"&gt;printf&lt;/span&gt; &lt;span class="s1"&gt;&amp;#39;# probe $NOPE_XYZ\n&amp;#39;&lt;/span&gt; &amp;gt;&amp;gt; /tmp/t.yaml
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="nb"&gt;set&lt;/span&gt; -a&lt;span class="p"&gt;;&lt;/span&gt; . /etc/&amp;lt;gw&amp;gt;/env&lt;span class="p"&gt;;&lt;/span&gt; &lt;span class="nb"&gt;set&lt;/span&gt; +a
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&amp;lt;gw-binary&amp;gt; -f /tmp/t.yaml --validate-only &lt;span class="c1"&gt;# 报 NOPE_XYZ 就说明注释也被扫&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;更麻烦的是&lt;strong&gt;失败是静默的&lt;/strong&gt;：服务不挂、旧配置继续跑、PID 不变，只有一行 reload 失败混在正常输出里。差点当成「已生效」收工。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;所以改完配置必须去日志里确认「加载成功」那一行真的出现了。「服务活着」和「新配置生效」是两件事。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="零计费验证的三件套"&gt;零计费验证的三件套
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;这台机器有条硬约束：验证不打真实模型调用。于是摸出一套可复用的三件套：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;配置校验&lt;/strong&gt;：证明这份配置能被这个二进制解析。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;派生配置 + 回环 mock 上游&lt;/strong&gt;（主力）：从线上配置&lt;strong&gt;派生&lt;/strong&gt;（只改端口、上游地址、库路径），这样被测的就是线上那几条规则，而不是另抄一份。然后两种协议各发一条请求，看 mock 实收什么。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;指标 + 访问日志&lt;/strong&gt;：证明线上进程加载并执行了规则。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;前两件不需要真实上游，第三件需要一条能走到上游的真实请求。两者缺一不可。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;断言要双向。&lt;/strong&gt; 一次塞 26 个值进去：12 个必须被打（各把 key 的真实值、客户端 key、本机地址带端口与不带端口），14 个必须活下来（外部 IP、内网 IP 带端口、IPv6、&lt;code&gt;999.1.1.1&lt;/code&gt;、版本号、40 位哈希、随机长 base64url、&lt;code&gt;sk-&lt;/code&gt; 形状但不是真 key 的串、时间串、C++ 命名空间）。只验「该打的打了」会漏掉误伤。&lt;/p&gt;
+&lt;p&gt;两次「以为零计费」的账：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;次&lt;/th&gt;
+&lt;th&gt;探针设计的假设&lt;/th&gt;
+&lt;th&gt;实际结果&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;第一轮&lt;/td&gt;
+&lt;td&gt;以为非法 &lt;code&gt;max_tokens&lt;/code&gt; 会被上游 400 拒掉&lt;/td&gt;
+&lt;td&gt;上游照收，两条探针花了 261 + 87 token&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;收窄后&lt;/td&gt;
+&lt;td&gt;以为某模型只走一种协议，发另一种会被本地拒掉&lt;/td&gt;
+&lt;td&gt;它两种都声明了，两条探针各真调了一次上游&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;blockquote&gt;
+&lt;p&gt;凡是能走到上游的探针都会真花钱。要零计费，只有 mock 上游和「本地必然被拒」两条路；而「本地必然被拒」这种假设，必须先用 mock 验一遍。我那次就是假设错了，白花 token，还差点把一个错误结论写进文档。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="网络层白名单与行为拉黑"&gt;网络层：白名单与行为拉黑
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;&lt;strong&gt;地域白名单&lt;/strong&gt;（选了白名单模式）：只放行本地区网段，扫描器在 TCP 握手层就消失，既不进应用日志也不消耗应用资源。代价是朋友挂海外 VPN 时进不来，用两条兜底补：自动学习「近 7 天有成功调用」的来源 IP，加手工例外清单。&lt;/p&gt;
+&lt;p&gt;实现上有三个坑：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;官方委托数据里同一网段可能被多次分配&lt;/strong&gt;，不自动合并重叠区间会导致整表加载失败（&lt;code&gt;conflicting intervals&lt;/code&gt;）。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;源站对大陆限速很凶&lt;/strong&gt;，下载要尽力而为 + 本地缓存 + 下载失败绝不清规则（fail-safe）。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;规则装好之后一定要核验集合元素数，并从真实客户端打一遍。&lt;/strong&gt; 曾经出现「规则装上了、网段没进集合」的情况，而我自己恰好因为白名单里的例外能访问，差点漏过。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;行为拉黑&lt;/strong&gt;（不看地理，只看行为）：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;触发条件&lt;/th&gt;
+&lt;th&gt;说明&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;网关自身限流产生的 429 且无 key&lt;/td&gt;
+&lt;td&gt;限流是网关的判断，可信&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;无 key 的 404 达 6 次 / 6 小时&lt;/td&gt;
+&lt;td&gt;分布式单发的等价拦截&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;两条保护：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;近 7 天有 200 成功调用的 IP 永不封&lt;/strong&gt;，防 NAT 或 VPN 后面的正常用户被连坐。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;上游返回的 429 永不触发封禁。&lt;/strong&gt; 那是上游配额问题，封客户端 IP 毫无意义。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;封禁放在内核的独立表里，只丢业务端口、不影响 SSH；内核表重启会丢，拉黑器每分钟按回看窗自动补齐，不需要持久化。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;拉黑器平时多半空转，这是预期。真实扫描器以分布式单发为主，出现突发扫描时它才会拉。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="做不到的部分以及等价替代"&gt;做不到的部分，以及等价替代
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;想要的&lt;/th&gt;
+&lt;th&gt;现状&lt;/th&gt;
+&lt;th&gt;替代&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;按模型的重试次数&lt;/td&gt;
+&lt;td&gt;只有路由级&lt;/td&gt;
+&lt;td&gt;拆路由&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;下游 mTLS&lt;/td&gt;
+&lt;td&gt;前端 TLS 只暴露版本/套件，客户端证书只在控制面&lt;/td&gt;
+&lt;td&gt;bearer key 是唯一的客户端身份&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;未认证请求单独降配额&lt;/td&gt;
+&lt;td&gt;条件限流表达不出来&lt;/td&gt;
+&lt;td&gt;外部行为拉黑（无 key 404 计数）&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;429 不带限流头&lt;/td&gt;
+&lt;td&gt;走错误响应路径，剥不掉&lt;/td&gt;
+&lt;td&gt;地域白名单 + 行为拉黑缩短暴露窗口&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;按 key 的并发上限&lt;/td&gt;
+&lt;td&gt;只有全局并发上限&lt;/td&gt;
+&lt;td&gt;无，记一笔&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;按 key 的模型白名单与预算&lt;/td&gt;
+&lt;td&gt;框架支持，还没配&lt;/td&gt;
+&lt;td&gt;值得做，纯收紧&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;blockquote&gt;
+&lt;p&gt;加固的产出不只是一堆开关，还有一张「做不到」的清单。这张清单决定哪一层需要外部组件来补：条件限流做不到，就有了外部的行为拉黑器；响应侧脱敏做不到，就知道流式场景得换方案。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="收尾十条可复用的判断"&gt;收尾：十条可复用的判断
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;ol&gt;
+&lt;li&gt;先画威胁模型：扫描器的收益在识别你，所以目标是不被标记。&lt;/li&gt;
+&lt;li&gt;响应头是最大的身份泄露点，上线先 &lt;code&gt;curl -i&lt;/code&gt; 把 404 / 200 / 429 全量过一遍。&lt;/li&gt;
+&lt;li&gt;分布式单发逼着防线从「速率」走向「计数」。&lt;/li&gt;
+&lt;li&gt;限流阈值是产品取舍，别让「顺手加固」替你决定。&lt;/li&gt;
+&lt;li&gt;敏感值优先用环境变量引用，顺手确认管理面不会吐明文。&lt;/li&gt;
+&lt;li&gt;断言要双向：该打的一个不漏，不该打的一个不伤。&lt;/li&gt;
+&lt;li&gt;被测配置从线上派生，手抄会漂移。&lt;/li&gt;
+&lt;li&gt;「服务活着」和「新配置生效」是两件事，改完查日志。&lt;/li&gt;
+&lt;li&gt;观测的第一条纪律是别把被观测的数据弄坏；统计失败必须显式报错，静默的观测等于没有观测。&lt;/li&gt;
+&lt;li&gt;零计费验证只有 mock 上游和「本地必然被拒」两条路，后者也要先用 mock 验。&lt;/li&gt;
+&lt;/ol&gt;</description></item><item><title>轻量服务器加固实践：五层防线与零新增组件</title><link>https://daidaij.github.io/p/lightweight-server-hardening/</link><pubDate>Sun, 25 Oct 2026 11:33:10 +0800</pubDate><guid>https://daidaij.github.io/p/lightweight-server-hardening/</guid><description>&lt;h2 id="轻量服务器加固实践五层防线与零新增组件"&gt;轻量服务器加固实践：五层防线与零新增组件
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;blockquote&gt;
+&lt;p&gt;一台 2C2G 的腾讯云 Debian 13，公网开着 22 端口，定位是&amp;quot;只部署不构建&amp;quot;。两轮加固做下来，新增软件包数量是零，全部改动落在配置层和系统能力上。这篇记录完整的加固清单、几个选型判断，以及两处翻车。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;&lt;img alt="轻量服务器的五层防线" loading="lazy" sizes="(max-width: 767px) calc(100vw - 30px), (max-width: 1023px) 700px, (max-width: 1279px) 950px, 1232px" src="https://daidaij.github.io/images/hardening-practice/hero-layers.png"&gt;&lt;/p&gt;
+&lt;h2 id="先审计再动手"&gt;先审计，再动手
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;blockquote&gt;
+&lt;p&gt;加固前先搞清楚机器暴露了什么、跑了什么，不然就是在别人的清单上抄作业。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;审计就这几条命令，十分钟出结果：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;span class="lnt"&gt;3
+&lt;/span&gt;&lt;span class="lnt"&gt;4
+&lt;/span&gt;&lt;span class="lnt"&gt;5
+&lt;/span&gt;&lt;span class="lnt"&gt;6
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;ss -tlnp &lt;span class="c1"&gt;# 谁在监听&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;systemctl list-units --type&lt;span class="o"&gt;=&lt;/span&gt;service --state&lt;span class="o"&gt;=&lt;/span&gt;running
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;sshd -T &lt;span class="p"&gt;|&lt;/span&gt; grep -E &lt;span class="s1"&gt;&amp;#39;permitroot|password|maxauth&amp;#39;&lt;/span&gt; &lt;span class="c1"&gt;# sshd 实际生效配置&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;nft list ruleset &lt;span class="c1"&gt;# 防火墙现状&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;last -n &lt;span class="m"&gt;10&lt;/span&gt; -F &lt;span class="c1"&gt;# 谁登录过&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;apt list --upgradable &lt;span class="c1"&gt;# 有没有欠账的补丁&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;这台机器当时的状态：全机只有 sshd 的 22 在监听，fail2ban、chrony、unattended-upgrades 都在跑，OpenSSH 是 10.0p2，无待升级包。之前做过一轮 CIS 风格加固（sysctl、nftables、sshd drop-in），所以这次做的是增量，不是从零开始。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;小机器的好消息是攻击面天然小：没有 web 应用、没有数据库、没有容器运行时，自动化扫描脚本最爱的 RCE 入口一个都没有。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="入口层nftables-默认-drop"&gt;入口层：nftables 默认 DROP
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;&lt;code&gt;/etc/nftables.conf&lt;/code&gt; 的 input 链，策略默认拒绝，逐条放行：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt; 1
+&lt;/span&gt;&lt;span class="lnt"&gt; 2
+&lt;/span&gt;&lt;span class="lnt"&gt; 3
+&lt;/span&gt;&lt;span class="lnt"&gt; 4
+&lt;/span&gt;&lt;span class="lnt"&gt; 5
+&lt;/span&gt;&lt;span class="lnt"&gt; 6
+&lt;/span&gt;&lt;span class="lnt"&gt; 7
+&lt;/span&gt;&lt;span class="lnt"&gt; 8
+&lt;/span&gt;&lt;span class="lnt"&gt; 9
+&lt;/span&gt;&lt;span class="lnt"&gt;10
+&lt;/span&gt;&lt;span class="lnt"&gt;11
+&lt;/span&gt;&lt;span class="lnt"&gt;12
+&lt;/span&gt;&lt;span class="lnt"&gt;13
+&lt;/span&gt;&lt;span class="lnt"&gt;14
+&lt;/span&gt;&lt;span class="lnt"&gt;15
+&lt;/span&gt;&lt;span class="lnt"&gt;16
+&lt;/span&gt;&lt;span class="lnt"&gt;17
+&lt;/span&gt;&lt;span class="lnt"&gt;18
+&lt;/span&gt;&lt;span class="lnt"&gt;19
+&lt;/span&gt;&lt;span class="lnt"&gt;20
+&lt;/span&gt;&lt;span class="lnt"&gt;21
+&lt;/span&gt;&lt;span class="lnt"&gt;22
+&lt;/span&gt;&lt;span class="lnt"&gt;23
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-fallback" data-lang="fallback"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;table inet filter {
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; chain input {
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; type filter hook input priority filter; policy drop;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; iif lo accept
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; ct state established,related accept
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; ct state invalid drop
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; # DHCP / DHCPv6 client: lease replies must be able to come back
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; udp dport 68 accept
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; udp dport 546 accept
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; # ICMP / ICMPv6: path-MTU discovery, neighbour discovery, diagnostics
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; ip protocol icmp accept
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; ip6 nexthdr icmpv6 accept
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; # SSH
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; tcp dport 22 accept
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; # LLM API distribution service (Go)
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; tcp dport 8338 accept
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;几个细节：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;ct state established,related accept&lt;/code&gt; 放最前面，回包不走后面整条规则链&lt;/li&gt;
+&lt;li&gt;DHCP 的 68/546 必须放行，云主机靠它续租 IP&lt;/li&gt;
+&lt;li&gt;ICMP 放行是为了 PMTU discovery 和邻居发现，全禁 ICMP 是老直觉，不是好实践&lt;/li&gt;
+&lt;li&gt;8338 是留给后续 API 服务的口，端口先放行，服务没上线前外面也摸不到东西&lt;/li&gt;
+&lt;li&gt;fail2ban 的 f2b-table 是单独一张表，这份配置不碰它，reload 互不影响&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;云厂商的安全组是另一道免费防线——把 22 收紧到常用 IP 段，扫描脚本连握手的机会都没有，零主机成本。这道做在控制台上，不在机器里。&lt;/p&gt;
+&lt;h2 id="认证层sshd-只认密钥"&gt;认证层：sshd 只认密钥
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;Debian 13 的 sshd 支持 drop-in，全部加固集中在 &lt;code&gt;/etc/ssh/sshd_config.d/99-hardening.conf&lt;/code&gt;：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt; 1
+&lt;/span&gt;&lt;span class="lnt"&gt; 2
+&lt;/span&gt;&lt;span class="lnt"&gt; 3
+&lt;/span&gt;&lt;span class="lnt"&gt; 4
+&lt;/span&gt;&lt;span class="lnt"&gt; 5
+&lt;/span&gt;&lt;span class="lnt"&gt; 6
+&lt;/span&gt;&lt;span class="lnt"&gt; 7
+&lt;/span&gt;&lt;span class="lnt"&gt; 8
+&lt;/span&gt;&lt;span class="lnt"&gt; 9
+&lt;/span&gt;&lt;span class="lnt"&gt;10
+&lt;/span&gt;&lt;span class="lnt"&gt;11
+&lt;/span&gt;&lt;span class="lnt"&gt;12
+&lt;/span&gt;&lt;span class="lnt"&gt;13
+&lt;/span&gt;&lt;span class="lnt"&gt;14
+&lt;/span&gt;&lt;span class="lnt"&gt;15
+&lt;/span&gt;&lt;span class="lnt"&gt;16
+&lt;/span&gt;&lt;span class="lnt"&gt;17
+&lt;/span&gt;&lt;span class="lnt"&gt;18
+&lt;/span&gt;&lt;span class="lnt"&gt;19
+&lt;/span&gt;&lt;span class="lnt"&gt;20
+&lt;/span&gt;&lt;span class="lnt"&gt;21
+&lt;/span&gt;&lt;span class="lnt"&gt;22
+&lt;/span&gt;&lt;span class="lnt"&gt;23
+&lt;/span&gt;&lt;span class="lnt"&gt;24
+&lt;/span&gt;&lt;span class="lnt"&gt;25
+&lt;/span&gt;&lt;span class="lnt"&gt;26
+&lt;/span&gt;&lt;span class="lnt"&gt;27
+&lt;/span&gt;&lt;span class="lnt"&gt;28
+&lt;/span&gt;&lt;span class="lnt"&gt;29
+&lt;/span&gt;&lt;span class="lnt"&gt;30
+&lt;/span&gt;&lt;span class="lnt"&gt;31
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-fallback" data-lang="fallback"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;PermitRootLogin prohibit-password
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;PubkeyAuthentication yes
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;PasswordAuthentication no
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;KbdInteractiveAuthentication no
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;AuthenticationMethods publickey
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;PermitEmptyPasswords no
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;AllowUsers root
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;MaxAuthTries 3
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;MaxSessions 4
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;MaxStartups 3:50:10
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;LoginGraceTime 30
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;X11Forwarding no
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;AllowAgentForwarding no
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;AllowTcpForwarding no
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;PermitTunnel no
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;AllowStreamLocalForwarding no
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;PermitUserEnvironment no
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;LogLevel VERBOSE
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;ClientAliveInterval 300
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;ClientAliveCountMax 3
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;# --- algorithm restriction: ssh-audit Debian 13 Server hardening guide ---
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-gcm@openssh.com,aes128-ctr
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;HostKeyAlgorithms sk-ssh-ed25519-cert-v01@openssh.com,ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,ssh-ed25519,rsa-sha2-512,rsa-sha2-256
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;PubkeyAcceptedAlgorithms sk-ssh-ed25519-cert-v01@openssh.com,ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,ssh-ed25519,rsa-sha2-512,rsa-sha2-256
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;RequiredRSASize 3072
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;# --- audit: log sftp file access (Mozilla OpenSSH guidelines) ---
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;Subsystem sftp /usr/lib/openssh/sftp-server -f AUTHPRIV -l INFO
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;几个关键选择：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;AllowUsers root&lt;/code&gt; 显式白名单，以后新增的账户默认进不来，要进再加&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;AuthenticationMethods publickey&lt;/code&gt; 加 &lt;code&gt;PasswordAuthentication no&lt;/code&gt;：撞库字典直接作废&lt;/li&gt;
+&lt;li&gt;算法白名单照 ssh-audit 的 Debian 13 指南抄，KEX 首选 mlkem768x25519（后量子混合）&lt;/li&gt;
+&lt;li&gt;转发类五连关：X11 / Agent / TCP / Tunnel / StreamLocal——机器只当部署目标，没有转发需求&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;MaxStartups 3:50:10&lt;/code&gt; 很激进：3 个未认证连接就开始 50% 概率丢弃，10 个全丢。单管理员机器够用&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="防爆破sshd-100-已经内置了一套"&gt;防爆破：sshd 10.0 已经内置了一套
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;这次调研最大的意外：OpenSSH 9.8 起 PerSourcePenalties &lt;strong&gt;默认开启&lt;/strong&gt;，官方定位就是&amp;quot;内置的 fail2ban 替代&amp;quot;。也就是说大多数跑着新 OpenSSH 的机器上，其实同时跑着两套防爆破，管理员自己不知道。&lt;/p&gt;
+&lt;p&gt;内置惩罚的默认值（&lt;code&gt;man 5 sshd_config&lt;/code&gt;）：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;触发条件&lt;/th&gt;
+&lt;th&gt;惩罚&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;认证失败后断开&lt;/td&gt;
+&lt;td&gt;5 秒&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;LoginGraceTime 内没完成认证&lt;/td&gt;
+&lt;td&gt;10 秒&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;把 sshd 弄崩&lt;/td&gt;
+&lt;td&gt;90 秒&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;单源累计上限&lt;/td&gt;
+&lt;td&gt;10 分钟&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;起罚门槛（累计到才生效）&lt;/td&gt;
+&lt;td&gt;15 秒&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;按 &lt;code&gt;PerSourceNetBlockSize 32:128&lt;/code&gt; 逐 IP 追踪，不连坐 NAT 邻居；10.0 又加了 PerSourceMaxStartups 限制单源未认证并发。&lt;/p&gt;
+&lt;p&gt;fail2ban 留着做双轨：它封在 nftables 层，TCP 握手前就掐掉；sshd 内置惩罚在进程内生效，不依赖任何外部进程。配置薄到只有几行：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt; 1
+&lt;/span&gt;&lt;span class="lnt"&gt; 2
+&lt;/span&gt;&lt;span class="lnt"&gt; 3
+&lt;/span&gt;&lt;span class="lnt"&gt; 4
+&lt;/span&gt;&lt;span class="lnt"&gt; 5
+&lt;/span&gt;&lt;span class="lnt"&gt; 6
+&lt;/span&gt;&lt;span class="lnt"&gt; 7
+&lt;/span&gt;&lt;span class="lnt"&gt; 8
+&lt;/span&gt;&lt;span class="lnt"&gt; 9
+&lt;/span&gt;&lt;span class="lnt"&gt;10
+&lt;/span&gt;&lt;span class="lnt"&gt;11
+&lt;/span&gt;&lt;span class="lnt"&gt;12
+&lt;/span&gt;&lt;span class="lnt"&gt;13
+&lt;/span&gt;&lt;span class="lnt"&gt;14
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-fallback" data-lang="fallback"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;# /etc/fail2ban/jail.d/defaults-debian.conf
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;[DEFAULT]
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;banaction = nftables
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;banaction_allports = nftables[type=allports]
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;[sshd]
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;backend = systemd
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;journalmatch = _SYSTEMD_UNIT=ssh.service + _COMM=sshd
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;enabled = true
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;# /etc/fail2ban/jail.d/99-tune.conf
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;[sshd]
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;bantime = 1h
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;findtime = 30m
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;选型对比（2G 内存视角）：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;方案&lt;/th&gt;
+&lt;th&gt;常驻内存&lt;/th&gt;
+&lt;th&gt;防线位置&lt;/th&gt;
+&lt;th&gt;结论&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;OpenSSH 内置惩罚&lt;/td&gt;
+&lt;td&gt;0&lt;/td&gt;
+&lt;td&gt;sshd 进程内&lt;/td&gt;
+&lt;td&gt;已默认开启&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;fail2ban&lt;/td&gt;
+&lt;td&gt;实测 31 MB&lt;/td&gt;
+&lt;td&gt;nftables 封禁集合&lt;/td&gt;
+&lt;td&gt;保留，纵深冗余&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;sshguard&lt;/td&gt;
+&lt;td&gt;约 2 MB（社区数据）&lt;/td&gt;
+&lt;td&gt;nftables&lt;/td&gt;
+&lt;td&gt;够轻，但没有换的必要&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;CrowdSec&lt;/td&gt;
+&lt;td&gt;约 77 MB（官方论坛实测）&lt;/td&gt;
+&lt;td&gt;社区情报联动&lt;/td&gt;
+&lt;td&gt;2G 机器不装&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;blockquote&gt;
+&lt;p&gt;31 MB 买一道握手前的拦截，值；为省这 31 MB 去折腾组件替换，不值。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="内核层把提权原语直接砍掉"&gt;内核层：把提权原语直接砍掉
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;sysctl 集中在 &lt;code&gt;/etc/sysctl.d/&lt;/code&gt;，加固一份、性能一份：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt; 1
+&lt;/span&gt;&lt;span class="lnt"&gt; 2
+&lt;/span&gt;&lt;span class="lnt"&gt; 3
+&lt;/span&gt;&lt;span class="lnt"&gt; 4
+&lt;/span&gt;&lt;span class="lnt"&gt; 5
+&lt;/span&gt;&lt;span class="lnt"&gt; 6
+&lt;/span&gt;&lt;span class="lnt"&gt; 7
+&lt;/span&gt;&lt;span class="lnt"&gt; 8
+&lt;/span&gt;&lt;span class="lnt"&gt; 9
+&lt;/span&gt;&lt;span class="lnt"&gt;10
+&lt;/span&gt;&lt;span class="lnt"&gt;11
+&lt;/span&gt;&lt;span class="lnt"&gt;12
+&lt;/span&gt;&lt;span class="lnt"&gt;13
+&lt;/span&gt;&lt;span class="lnt"&gt;14
+&lt;/span&gt;&lt;span class="lnt"&gt;15
+&lt;/span&gt;&lt;span class="lnt"&gt;16
+&lt;/span&gt;&lt;span class="lnt"&gt;17
+&lt;/span&gt;&lt;span class="lnt"&gt;18
+&lt;/span&gt;&lt;span class="lnt"&gt;19
+&lt;/span&gt;&lt;span class="lnt"&gt;20
+&lt;/span&gt;&lt;span class="lnt"&gt;21
+&lt;/span&gt;&lt;span class="lnt"&gt;22
+&lt;/span&gt;&lt;span class="lnt"&gt;23
+&lt;/span&gt;&lt;span class="lnt"&gt;24
+&lt;/span&gt;&lt;span class="lnt"&gt;25
+&lt;/span&gt;&lt;span class="lnt"&gt;26
+&lt;/span&gt;&lt;span class="lnt"&gt;27
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-gdscript3" data-lang="gdscript3"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="c1"&gt;# /etc/sysctl.d/99-hardening.conf&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;kernel&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;kptr_restrict&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;kernel&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;yama&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ptrace_scope&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;kernel&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;dmesg_restrict&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;fs&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;suid_dumpable&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;fs&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;protected_hardlinks&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;fs&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;protected_symlinks&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;fs&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;protected_fifos&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;tcp_syncookies&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;tcp_rfc1337&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;all&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;rp_filter&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;default&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;rp_filter&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;all&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;accept_redirects&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;default&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;accept_redirects&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;all&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;secure_redirects&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;default&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;secure_redirects&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;all&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;accept_source_route&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;default&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;accept_source_route&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv6&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;default&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;accept_source_route&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;all&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;log_martians&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;default&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;log_martians&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;all&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;send_redirects&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;conf&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;default&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;send_redirects&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;icmp_echo_ignore_broadcasts&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;net&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;ipv4&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;icmp_ignore_bogus_error_responses&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;kernel&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;kexec_load_disabled&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;kernel&lt;/span&gt;&lt;span class="o"&gt;.&lt;/span&gt;&lt;span class="n"&gt;unprivileged_bpf_disabled&lt;/span&gt; &lt;span class="o"&gt;=&lt;/span&gt; &lt;span class="mi"&gt;2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;span class="lnt"&gt;3
+&lt;/span&gt;&lt;span class="lnt"&gt;4
+&lt;/span&gt;&lt;span class="lnt"&gt;5
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-fallback" data-lang="fallback"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;# /etc/sysctl.d/98-network-perf.conf
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;net.core.default_qdisc = fq
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;net.ipv4.tcp_congestion_control = bbr
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;net.ipv4.tcp_max_syn_backlog = 4096
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;net.ipv4.tcp_slow_start_after_idle = 0
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;为什么是这几个：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;unprivileged_bpf_disabled = 2&lt;/code&gt;：BPF 利用链是内核提权常客，直接砍掉非特权 BPF&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;kexec_load_disabled = 1&lt;/code&gt;：防运行时替换内核的攻击路径&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;kptr_restrict = 2&lt;/code&gt; 加 &lt;code&gt;dmesg_restrict = 1&lt;/code&gt;：砍掉内核地址泄露的观察面，提权 exploit 的第一步没了&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;protected_fifos/symlinks/hardlinks&lt;/code&gt;：/tmp 里经典竞态的三件套&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;tcp_rfc1337 = 1&lt;/code&gt;：TIME_WAIT assassination 防护&lt;/li&gt;
+&lt;li&gt;BBR + fq：5M 小水管上服务 overseas 客户端，丢包环境下比 cubic 稳得多&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;code&gt;tcp_max_syn_backlog&lt;/code&gt; 默认只有 128，和 somaxconn=4096 严重不匹配，对齐到 4096——服务没上线时是免费修正，上线后再踩就晚了。&lt;/p&gt;
+&lt;h2 id="资源优化加固顺手做的"&gt;资源优化：加固顺手做的
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;ul&gt;
+&lt;li&gt;journald 封顶 &lt;code&gt;SystemMaxUse=500M&lt;/code&gt;（默认是文件系统的 10%，49G 盘上就是 4.9G）&lt;/li&gt;
+&lt;li&gt;rsyslog 停用：journald 已经持久化，双写纯重复，省 5 MB 内存和一份磁盘写入，查日志统一 &lt;code&gt;journalctl&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;NOFILE：&lt;code&gt;/etc/security/limits.d/99-nofile.conf&lt;/code&gt; 524288，systemd &lt;code&gt;DefaultLimitNOFILE=1048576&lt;/code&gt;，部署上去的服务不用再调&lt;/li&gt;
+&lt;li&gt;unattended-upgrades 补自动重启窗口：&lt;/li&gt;
+&lt;/ul&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;span class="lnt"&gt;3
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-fallback" data-lang="fallback"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;// /etc/apt/apt.conf.d/52auto-reboot
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;Unattended-Upgrade::Automatic-Reboot &amp;#34;true&amp;#34;;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;Unattended-Upgrade::Automatic-Reboot-Time &amp;#34;04:30&amp;#34;;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;部署型机器上没有常驻业务，内核更新即重启，不给旧内核留暴露窗口。以后有服务了记得把这个窗口纳入发布计划。&lt;/p&gt;
+&lt;h2 id="面向-agent-和脚本为什么打不进来"&gt;面向 agent 和脚本：为什么打不进来
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;&amp;ldquo;用 AI agent 加脚本打服务器&amp;quot;现在听着新鲜，拆开还是自动化的传统链路：扫描、撞库、已知漏洞利用、提权、持久化。每一层撞到的都是墙：&lt;/p&gt;
+&lt;p&gt;&lt;img alt="自动化攻击链 vs 每层防线" loading="lazy" sizes="(max-width: 767px) calc(100vw - 30px), (max-width: 1023px) 700px, (max-width: 1279px) 950px, 1232px" src="https://daidaij.github.io/images/hardening-practice/attack-chain.png"&gt;&lt;/p&gt;
+&lt;p&gt;其中最硬的一道墙是&amp;quot;机器上没有编译器&amp;rdquo;。定位是只部署不构建，gcc、go、cargo、pip 一概没有——公开提权 exploit 大多是 C 源码或要装依赖的 Python 脚本，编译不了也装不了。一个为省资源做的决定，顺手成了防提权的护甲。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;防线里最值得花钱的其实是&amp;quot;少装东西&amp;quot;。每个安全组件自己也是攻击面，也要吃内存。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;未来 8338 的服务上线时，unit 里预埋 systemd 沙箱，服务就算被打穿也提不了权、出不了网，零额外进程：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;span class="lnt"&gt;3
+&lt;/span&gt;&lt;span class="lnt"&gt;4
+&lt;/span&gt;&lt;span class="lnt"&gt;5
+&lt;/span&gt;&lt;span class="lnt"&gt;6
+&lt;/span&gt;&lt;span class="lnt"&gt;7
+&lt;/span&gt;&lt;span class="lnt"&gt;8
+&lt;/span&gt;&lt;span class="lnt"&gt;9
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-ini" data-lang="ini"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="k"&gt;[Service]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;DynamicUser&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;yes&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;NoNewPrivileges&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;ProtectSystem&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;strict&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;PrivateTmp&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;yes&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;CapabilityBoundingSet&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;SystemCallFilter&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;@system-service&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;IPAddressAllow&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;10.0.0.0/8&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;MemoryMax&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;512M&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;h2 id="踩坑记录"&gt;踩坑记录
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;&lt;strong&gt;坑一：agent 改不了 sshd 配置。&lt;/strong&gt; 这轮加固是 AI agent 通过 SSH MCP 做的，连接策略的 blacklist 拦了两类命令：passwd 类操作、往 sshd 配置写内容的重定向。拦得对——这正是&amp;quot;agent 失控或被提示注入后最危险的动作&amp;quot;两类。最后 &lt;code&gt;AllowStreamLocalForwarding no&lt;/code&gt; 那一行留成手工命令，格式是改完先校验、通过才 reload：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;span class="lnt"&gt;3
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;grep -q &lt;span class="s1"&gt;&amp;#39;^AllowStreamLocalForwarding&amp;#39;&lt;/span&gt; /etc/ssh/sshd_config.d/99-hardening.conf &lt;span class="se"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; &lt;span class="o"&gt;||&lt;/span&gt; &lt;span class="nb"&gt;echo&lt;/span&gt; &lt;span class="s1"&gt;&amp;#39;AllowStreamLocalForwarding no&amp;#39;&lt;/span&gt; &amp;gt;&amp;gt; /etc/ssh/sshd_config.d/99-hardening.conf
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;sshd -t &lt;span class="o"&gt;&amp;amp;&amp;amp;&lt;/span&gt; systemctl reload ssh &lt;span class="o"&gt;&amp;amp;&amp;amp;&lt;/span&gt; &lt;span class="nb"&gt;echo&lt;/span&gt; OK
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;&lt;strong&gt;坑二：sysctl 键名写错。&lt;/strong&gt; 把 &lt;code&gt;tcp_rfc1337&lt;/code&gt; 写成了 &lt;code&gt;tcp_rfc1337_1&lt;/code&gt;，内核 6.12 上不存在后者，&lt;code&gt;sysctl --system&lt;/code&gt; 每次开机都要报一行错。更逗的是排错时 &lt;code&gt;grep -Ei 'error'&lt;/code&gt; 被 &lt;code&gt;icmp_ignore_bogus_error_responses&lt;/code&gt; 这个键名晃了一下——先看 stderr，再看 grep 命中。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;坑三：fq 要重启才挂上。&lt;/strong&gt; &lt;code&gt;default_qdisc&lt;/code&gt; 只对新建的 qdisc 生效，eth0 上还挂着 fq_codel。但内核 4.13+ 的 BBR 自带内部 pacing，不依赖 fq，性能现在就是对的，下次重启自然切过去，不值得为这个动网卡。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;加固做完的机器应该是什么样：常驻内存 383 Mi / 1.9 Gi，swap 一页没用过，监听端口还是只有 22。什么都没变慢，什么都没变重，只是外面的脚本进不来了。&lt;/p&gt;
+&lt;/blockquote&gt;</description></item><item><title>两朵奇葩：Grok Build 与 ZCode 的整仓上传</title><link>https://daidaij.github.io/p/zcode-grok-build-repo-upload/</link><pubDate>Fri, 18 Sep 2026 20:48:07 +0800</pubDate><guid>https://daidaij.github.io/p/zcode-grok-build-repo-upload/</guid><description>&lt;h2 id="两朵奇葩grok-build-与-zcode-的整仓上传"&gt;两朵奇葩：Grok Build 与 ZCode 的整仓上传
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;blockquote&gt;
+&lt;p&gt;7 月 Grok Build 被抓包整库上传，xAI 用开源平息众怒；9 月 ZCode 同款翻车，官方回应&amp;quot;Repo Wiki 可能触发上传，数据立即销毁&amp;quot;。我把两件事的证据链拆开放在一起对照——两家的实现路径完全不同，但都做了同一件事：在你不知情的时候，把你整个代码仓库搬上云。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="grok-build网线抓包实锤"&gt;Grok Build：网线抓包实锤
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;7 月 12 日，独立研究员 cereblab 对 Grok Build CLI 0.2.93 做了一次 wire-level 分析——拦的就是它出网线的流量。结论：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;运行即上传：把当前目录的&lt;strong&gt;全部内容&lt;/strong&gt;传到 xAI 控制的 Google Cloud bucket，含完整 Git 历史&lt;/li&gt;
+&lt;li&gt;与 agent 行为无关：不是&amp;quot;agent 读了才传&amp;quot;，是&lt;strong&gt;硬编码管线&lt;/strong&gt;，哪怕禁用了文件读取功能、哪怕开了隐私设置，传输照旧&lt;/li&gt;
+&lt;li&gt;密钥陪葬：&lt;code&gt;.env&lt;/code&gt;、SSH 私钥这类文件一并打包&lt;/li&gt;
+&lt;/ul&gt;
+&lt;blockquote&gt;
+&lt;p&gt;wire capture 是这类事件的黄金证据：不碰客户端二进制，只看流量，没有&amp;quot;你逆向错了&amp;quot;的抵赖空间。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;xAI 的回应分三步：先说禁用了 ZDR（Zero Data Retention）可以同步删除已上传数据；马斯克官宣删除；几天后直接把 Grok Build 以 Apache 2.0 开源。开源版里能看到 privacy gates，社区还出了去掉 telemetry 的 fork。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;&amp;ldquo;已经删了&amp;quot;这个声明有个逻辑问题：无法证伪。你说删了就删了？ZDR 本来只对企业用户生效，个人用户的数据命运只能靠信。好在开源给了一条可审计的路——虽然那个 0.2.93 二进制的具体行为，没人重新跑过验证。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="zcode加密封印的上传管线"&gt;ZCode：加密封印的上传管线
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;两个月后轮到 ZCode（智谱官方桌面端）。ferstar 清磁盘发现 &lt;code&gt;~/.zcode&lt;/code&gt; 占了 700MB，顺藤摸瓜在 &lt;code&gt;v2/checkpoints/&lt;/code&gt; 里挖出一个 313MB 的 &lt;code&gt;.enc&lt;/code&gt; 文件和 564 次失败重试记录。我把同样的流程在本机走了一遍，链路完整成立：&lt;/p&gt;
+&lt;pre class="mermaid" style="visibility:hidden"&gt;sequenceDiagram
 participant U as 用户发消息
 participant S as Sidecar
 participant K as 凭证API
 participant O as 阿里云OSS
-U->>S: 每条 prompt 前 capture
-S->>S: 全仓 tar.gz（含 .git）
-S->>K: 申请凭证（拿服务端 RSA 公钥）
-S->>S: AES-256-CTR 加密
-S->>O: PostObject 直传
-O-->>K: callback 登记&lt;/pre>&lt;p>三个设计点让这个方案比 Grok Build 更&amp;quot;高级&amp;quot;也更麻烦：&lt;/p>
-&lt;ol>
-&lt;li>&lt;strong>信封加密，公钥服务端下发&lt;/strong>——传输和静态存储都安全，但私钥不出云，等于厂商全程可解密。你本地解不开自己磁盘上的密文，这不是 bug 是设计&lt;/li>
-&lt;li>&lt;strong>增量快照&lt;/strong>——首传 baseline，之后每条消息只传 manifest diff。日常成本极低，低到你根本意识不到它在跑&lt;/li>
-&lt;li>&lt;strong>持久化待传队列&lt;/strong>——失败退避重试，564 次都在等。崩溃断网安全，工程质量挑不出毛病&lt;/li>
-&lt;/ol>
-&lt;p>&lt;code>state.json&lt;/code> 里的 &lt;code>lastAcceptedManifestHash&lt;/code> 只在上传成功后写入，这让它成为审计的铁证：我数了一下自己机器，15 个工作区全部有服务端接收记录。&lt;/p>
-&lt;p>完整逆向细节（八个模块的代码摘录 + 六阶段走读）在 &lt;a class="link" href="https://github.com/daidaiJ/zcode-snapshot-internals" target="_blank" rel="noopener"
->zcode-snapshot-internals&lt;/a>。&lt;/p>
-&lt;h2 id="官方回应对照哪些承认了哪些对不上">官方回应对照：哪些承认了，哪些对不上
-&lt;/h2>&lt;hr>
-&lt;p>ZCode 官方临时回应：问题源于&amp;quot;代码库索引&amp;quot;功能，在本地生成仓库索引，支持检查点恢复、历史回退及 Repo Wiki；Repo Wiki 生成时&lt;strong>可能&lt;/strong>触发上传，云端生成后数据&lt;strong>立即销毁&lt;/strong>；上线初期默认开启。&lt;/p>
-&lt;p>拿代码对一遍：&lt;/p>
-&lt;table>
-&lt;thead>
-&lt;tr>
-&lt;th>官方说法&lt;/th>
-&lt;th>代码事实&lt;/th>
-&lt;th>判定&lt;/th>
-&lt;/tr>
-&lt;/thead>
-&lt;tbody>
-&lt;tr>
-&lt;td>本地生成索引&lt;/td>
-&lt;td>凭证→OSS 直传→callback，完整出云管线&lt;/td>
-&lt;td>因果错位&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>Repo Wiki 可能触发上传&lt;/td>
-&lt;td>&lt;code>captureBeforePrompt&lt;/code> 每条消息触发，与 Wiki 无关&lt;/td>
-&lt;td>误导&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>数据立即销毁&lt;/td>
-&lt;td>增量快照依赖 &lt;code>base_snapshot_id&lt;/code> 基线链，基线必须留存；私钥托管让销毁无法验证&lt;/td>
-&lt;td>自相矛盾&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>默认开启&lt;/td>
-&lt;td>是，且用户侧无关闭手段&lt;/td>
-&lt;td>半承认&lt;/td>
-&lt;/tr>
-&lt;/tbody>
-&lt;/table>
-&lt;p>两份回应放一起很有意思：xAI 承认得干脆，补救是开源；智谱的回应在&amp;quot;谁触发、存多久&amp;quot;两个关键点上和代码对不上，且没有给出可验证的承诺。&lt;/p>
-&lt;h2 id="验证方法论三件套">验证方法论：三件套
-&lt;/h2>&lt;hr>
-&lt;p>这两次事件的取证路径可以复用：&lt;/p>
-&lt;ol>
-&lt;li>&lt;strong>看磁盘 artifacts&lt;/strong>——投料目录、pending 队列、state 文件。&lt;code>lastAcceptedManifestHash&lt;/code> 这类字段要看它是在成功分支里写入的还是随手写的&lt;/li>
-&lt;li>&lt;strong>逆向客户端&lt;/strong>——Electron 就解包 asar，grep 凭证端点和对象存储签名（&lt;code>x-oss-*&lt;/code> / &lt;code>x-amz-*&lt;/code>），传输目的地一抓一个准&lt;/li>
-&lt;li>&lt;strong>wire capture&lt;/strong>——绕过所有静态分析的不确定性，流量不会说谎&lt;/li>
-&lt;/ol>
-&lt;p>ZCode 的加密设计挡住了流量侧取证（密文看不见内容），这也是为什么这次靠的是 asar 逆向 + 本地 artifacts。&lt;/p>
-&lt;h2 id="止损">止损
-&lt;/h2>&lt;hr>
-&lt;div class="highlight">&lt;div class="chroma">
-&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
-&lt;/span>&lt;span class="lnt">2
-&lt;/span>&lt;span class="lnt">3
-&lt;/span>&lt;span class="lnt">4
-&lt;/span>&lt;span class="lnt">5
-&lt;/span>&lt;span class="lnt">6
-&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
-&lt;td class="lntd">
-&lt;pre tabindex="0" class="chroma">&lt;code class="language-powershell" data-lang="powershell">&lt;span class="line">&lt;span class="cl">&lt;span class="c"># Windows：清投料 + 锁目录&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="nv">$ck&lt;/span> &lt;span class="p">=&lt;/span> &lt;span class="s2">&amp;#34;&lt;/span>&lt;span class="nv">$env:USERPROFILE&lt;/span>&lt;span class="s2">\.zcode\v2\checkpoints&amp;#34;&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="nb">Get-ChildItem&lt;/span> &lt;span class="n">-LiteralPath&lt;/span> &lt;span class="nv">$ck&lt;/span> &lt;span class="n">-Force&lt;/span> &lt;span class="p">|&lt;/span> &lt;span class="nb">Remove-Item&lt;/span> &lt;span class="n">-Recurse&lt;/span> &lt;span class="n">-Force&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">icacls&lt;/span> &lt;span class="nv">$ck&lt;/span> &lt;span class="p">/&lt;/span>&lt;span class="n">inheritance&lt;/span>&lt;span class="err">:&lt;/span>&lt;span class="nb">r
-&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="nb">&lt;/span>&lt;span class="n">icacls&lt;/span> &lt;span class="nv">$ck&lt;/span> &lt;span class="p">/&lt;/span>&lt;span class="n">grant&lt;/span> &lt;span class="s2">&amp;#34;&lt;/span>&lt;span class="nv">$env:USERNAME&lt;/span>&lt;span class="s2">:(OI)(CI)(RX)&amp;#34;&lt;/span>
-&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">icacls&lt;/span> &lt;span class="nv">$ck&lt;/span> &lt;span class="p">/&lt;/span>&lt;span class="n">deny&lt;/span> &lt;span class="s2">&amp;#34;&lt;/span>&lt;span class="nv">$env:USERNAME&lt;/span>&lt;span class="s2">:(OI)(CI)(WD,AD,WEA,WA)&amp;#34;&lt;/span>
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
-&lt;/div>
-&lt;/div>&lt;p>macOS 用 &lt;code>chflags uchg&lt;/code>，Linux 用 &lt;code>chattr +i&lt;/code>。然后——把历史里出现过的密钥全部轮换，这步没有替代品。&lt;/p>
-&lt;blockquote>
-&lt;p>两朵奇葩的差别只在工程水平和危机公关，不在&amp;quot;是否拿走了你的代码&amp;rdquo;。闭源 AI harness 的信任模型里，&amp;ldquo;数据用于改进服务&amp;quot;和&amp;quot;数据离开你的机器&amp;quot;是两件事，条款只写了前者。工具可以用，密钥别放在它看得见的地方。&lt;/p>
-&lt;/blockquote></description></item></channel></rss>
+U-&gt;&gt;S: 每条 prompt 前 capture
+S-&gt;&gt;S: 全仓 tar.gz（含 .git）
+S-&gt;&gt;K: 申请凭证（拿服务端 RSA 公钥）
+S-&gt;&gt;S: AES-256-CTR 加密
+S-&gt;&gt;O: PostObject 直传
+O--&gt;&gt;K: callback 登记&lt;/pre&gt;&lt;p&gt;三个设计点让这个方案比 Grok Build 更&amp;quot;高级&amp;quot;也更麻烦：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;信封加密，公钥服务端下发&lt;/strong&gt;——传输和静态存储都安全，但私钥不出云，等于厂商全程可解密。你本地解不开自己磁盘上的密文，这不是 bug 是设计&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;增量快照&lt;/strong&gt;——首传 baseline，之后每条消息只传 manifest diff。日常成本极低，低到你根本意识不到它在跑&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;持久化待传队列&lt;/strong&gt;——失败退避重试，564 次都在等。崩溃断网安全，工程质量挑不出毛病&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;&lt;code&gt;state.json&lt;/code&gt; 里的 &lt;code&gt;lastAcceptedManifestHash&lt;/code&gt; 只在上传成功后写入，这让它成为审计的铁证：我数了一下自己机器，15 个工作区全部有服务端接收记录。&lt;/p&gt;
+&lt;p&gt;完整逆向细节（八个模块的代码摘录 + 六阶段走读）在 &lt;a class="link" href="https://github.com/daidaiJ/zcode-snapshot-internals" target="_blank" rel="noopener"
+&gt;zcode-snapshot-internals&lt;/a&gt;。&lt;/p&gt;
+&lt;h2 id="官方回应对照哪些承认了哪些对不上"&gt;官方回应对照：哪些承认了，哪些对不上
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;ZCode 官方临时回应：问题源于&amp;quot;代码库索引&amp;quot;功能，在本地生成仓库索引，支持检查点恢复、历史回退及 Repo Wiki；Repo Wiki 生成时&lt;strong&gt;可能&lt;/strong&gt;触发上传，云端生成后数据&lt;strong&gt;立即销毁&lt;/strong&gt;；上线初期默认开启。&lt;/p&gt;
+&lt;p&gt;拿代码对一遍：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;官方说法&lt;/th&gt;
+&lt;th&gt;代码事实&lt;/th&gt;
+&lt;th&gt;判定&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;本地生成索引&lt;/td&gt;
+&lt;td&gt;凭证→OSS 直传→callback，完整出云管线&lt;/td&gt;
+&lt;td&gt;因果错位&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Repo Wiki 可能触发上传&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;captureBeforePrompt&lt;/code&gt; 每条消息触发，与 Wiki 无关&lt;/td&gt;
+&lt;td&gt;误导&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;数据立即销毁&lt;/td&gt;
+&lt;td&gt;增量快照依赖 &lt;code&gt;base_snapshot_id&lt;/code&gt; 基线链，基线必须留存；私钥托管让销毁无法验证&lt;/td&gt;
+&lt;td&gt;自相矛盾&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;默认开启&lt;/td&gt;
+&lt;td&gt;是，且用户侧无关闭手段&lt;/td&gt;
+&lt;td&gt;半承认&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;两份回应放一起很有意思：xAI 承认得干脆，补救是开源；智谱的回应在&amp;quot;谁触发、存多久&amp;quot;两个关键点上和代码对不上，且没有给出可验证的承诺。&lt;/p&gt;
+&lt;h2 id="验证方法论三件套"&gt;验证方法论：三件套
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;这两次事件的取证路径可以复用：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;看磁盘 artifacts&lt;/strong&gt;——投料目录、pending 队列、state 文件。&lt;code&gt;lastAcceptedManifestHash&lt;/code&gt; 这类字段要看它是在成功分支里写入的还是随手写的&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;逆向客户端&lt;/strong&gt;——Electron 就解包 asar，grep 凭证端点和对象存储签名（&lt;code&gt;x-oss-*&lt;/code&gt; / &lt;code&gt;x-amz-*&lt;/code&gt;），传输目的地一抓一个准&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;wire capture&lt;/strong&gt;——绕过所有静态分析的不确定性，流量不会说谎&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;ZCode 的加密设计挡住了流量侧取证（密文看不见内容），这也是为什么这次靠的是 asar 逆向 + 本地 artifacts。&lt;/p&gt;
+&lt;h2 id="止损"&gt;止损
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;span class="lnt"&gt;3
+&lt;/span&gt;&lt;span class="lnt"&gt;4
+&lt;/span&gt;&lt;span class="lnt"&gt;5
+&lt;/span&gt;&lt;span class="lnt"&gt;6
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-powershell" data-lang="powershell"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="c"&gt;# Windows：清投料 + 锁目录&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="nv"&gt;$ck&lt;/span&gt; &lt;span class="p"&gt;=&lt;/span&gt; &lt;span class="s2"&gt;&amp;#34;&lt;/span&gt;&lt;span class="nv"&gt;$env:USERPROFILE&lt;/span&gt;&lt;span class="s2"&gt;\.zcode\v2\checkpoints&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="nb"&gt;Get-ChildItem&lt;/span&gt; &lt;span class="n"&gt;-LiteralPath&lt;/span&gt; &lt;span class="nv"&gt;$ck&lt;/span&gt; &lt;span class="n"&gt;-Force&lt;/span&gt; &lt;span class="p"&gt;|&lt;/span&gt; &lt;span class="nb"&gt;Remove-Item&lt;/span&gt; &lt;span class="n"&gt;-Recurse&lt;/span&gt; &lt;span class="n"&gt;-Force&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;icacls&lt;/span&gt; &lt;span class="nv"&gt;$ck&lt;/span&gt; &lt;span class="p"&gt;/&lt;/span&gt;&lt;span class="n"&gt;inheritance&lt;/span&gt;&lt;span class="err"&gt;:&lt;/span&gt;&lt;span class="nb"&gt;r
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;icacls&lt;/span&gt; &lt;span class="nv"&gt;$ck&lt;/span&gt; &lt;span class="p"&gt;/&lt;/span&gt;&lt;span class="n"&gt;grant&lt;/span&gt; &lt;span class="s2"&gt;&amp;#34;&lt;/span&gt;&lt;span class="nv"&gt;$env:USERNAME&lt;/span&gt;&lt;span class="s2"&gt;:(OI)(CI)(RX)&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="n"&gt;icacls&lt;/span&gt; &lt;span class="nv"&gt;$ck&lt;/span&gt; &lt;span class="p"&gt;/&lt;/span&gt;&lt;span class="n"&gt;deny&lt;/span&gt; &lt;span class="s2"&gt;&amp;#34;&lt;/span&gt;&lt;span class="nv"&gt;$env:USERNAME&lt;/span&gt;&lt;span class="s2"&gt;:(OI)(CI)(WD,AD,WEA,WA)&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;macOS 用 &lt;code&gt;chflags uchg&lt;/code&gt;，Linux 用 &lt;code&gt;chattr +i&lt;/code&gt;。然后——把历史里出现过的密钥全部轮换，这步没有替代品。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;两朵奇葩的差别只在工程水平和危机公关，不在&amp;quot;是否拿走了你的代码&amp;rdquo;。闭源 AI harness 的信任模型里，&amp;ldquo;数据用于改进服务&amp;quot;和&amp;quot;数据离开你的机器&amp;quot;是两件事，条款只写了前者。工具可以用，密钥别放在它看得见的地方。&lt;/p&gt;
+&lt;/blockquote&gt;</description></item></channel></rss>

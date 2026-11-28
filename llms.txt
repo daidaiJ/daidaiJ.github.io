@@ -1,0 +1,49 @@
+# 潘达窝
+
+> 潘达张的个人博客：记录 Go、Rust、Kubernetes、AI/LLM 等方向的技术笔记、源码走读与踩坑实践经验。
+
+## 最新文章
+
+- [自用 LLM 网关的加固与观测：从威胁模型到日报](https://daidaij.github.io/p/llm-gateway-hardening-observability/)：自用 LLM 网关的加固与观测：从威胁模型到日报 一台 2C2G 的小机器，把几个上游模型聚合成一个端点分发给朋友，一人一把 key。加固和观测做完，最值钱的不是某个开关，而是几条判断：暴露面按「身份」收敛，观测的第一条纪律是别把被观测的数
+- [轻量服务器加固实践：五层防线与零新增组件](https://daidaij.github.io/p/lightweight-server-hardening/)：轻量服务器加固实践：五层防线与零新增组件 一台 2C2G 的腾讯云 Debian 13，公网开着 22 端口，定位是"只部署不构建"。两轮加固做下来，新增软件包数量是零，全部改动落在配置层和系统能力上。这篇记录完整的加固
+- [从调用次数到 token 账单：会话成本实测与长程任务的跨会话接力](https://daidaij.github.io/p/session-token-cost-and-handoff/)：从调用次数到 token 账单：会话成本实测与长程任务的跨会话接力 这篇是对我自己 agent 会话账本的一次完整测算：133 个会话目录、65 个主会话落账本、合计 9,623 次模型调用、175.0M 计费等价 token。前半段是成本
+- [牛来惊魂记](https://daidaij.github.io/p/niulai-jinghun-ji/)：牛来惊魂记 一个 fast 档模型在长会话里连续报出"工具层在捏造结果"，前后持续十几分钟，还写了份带证据链的事故说明。最后定性是模型侧幻觉。这篇记复盘的顺序、三条能机械检查的不变量，以及这类自述叙事给 harness
+- [两朵奇葩：Grok Build 与 ZCode 的整仓上传](https://daidaij.github.io/p/zcode-grok-build-repo-upload/)：两朵奇葩：Grok Build 与 ZCode 的整仓上传 7 月 Grok Build 被抓包整库上传，xAI 用开源平息众怒；9 月 ZCode 同款翻车，官方回应"Repo Wiki 可能触发上传，数据立即销毁"。
+- [记一次 Rust CI 缓存排查](https://daidaij.github.io/p/rust-ci-cache/)：记一次 Rust CI 缓存排查 fork 的 grok-build-proxy 打 v1.0.27 tag，Windows release 跑了 57 分钟，Linux 同一次只要 9 分钟。日志里 rust-cache 显示命中，中途换
+- [过机器人检测对照实测：脚本与测试方案](https://daidaij.github.io/p/websearch-antibot-bench/)：对 nodriver、patchright 等方案过机器人检测的对照实测：固定出口与判定标准后，给出可信的通过率排名和各自的失效场景。
+- [websearch-mcpserver 工具链：检索之外的三件套](https://daidaij.github.io/p/websearch-mcpserver-toolchain/)：websearch-mcpserver 的三个辅助工具（smartsearch、cleanfetch、pdf_parser）如何按配置动态注册与生成工具描述，让 agent 只看到它该用的能力。
+- [websearch-mcpserver 复盘：聚合为什么重做了四次](https://daidaij.github.io/p/websearch-mcpserver-evolution/)：复盘 websearch-mcpserver 的聚合逻辑为什么重做了四次：聚合是检索工具真正的核心竞争力，不能外包给上游搜索 API。
+- [上下文减法（二）：输出侧的四种省法](https://daidaij.github.io/p/ctx-lean-2-output/)：上下文减法第二篇：盘点四类从输出侧省 token 的 skill 方案，并提醒它们的数字全部是项目自报，只能按方向性参考。
+- [OpenSandbox Pool 压测自噬复盘：销毁 293，运行 193](https://daidaij.github.io/p/opensandbox-pool-churn/)：复盘 OpenSandbox Pool 压测中的“自噬”现象：销毁量畸高、供给与回收并存、池冻结的定位过程和最终结论。
+- [上下文减法（一）：压缩工具输出的三条路线](https://daidaij.github.io/p/ctx-lean-1-pipeline/)：上下文减法第一篇：按拦截位置把压缩工具输出的方案分成三条路线（命令执行点、API 传输层、工具封装层），重点比较各自的失效方式。
+- [2native-ssh-mcp 复盘：一条边界和几个模块设计](https://daidaij.github.io/p/2native-ssh-mcp-evolution/)：2native-ssh-mcp 的模块设计复盘：一条“agent 拿不到凭据”的安全边界，加上会话管理、命令安全与输出限制几个模块的取舍。
+- [OpenSandbox 源码走读（五·收官）：踩坑合集——3s 轮询、execd 限制与风险清单](https://daidaij.github.io/p/opensandbox-5-pitfalls/)：OpenSandbox 源码走读收官篇：3s 轮询、execd 限制等踩坑点的源码定位，以及一份使用风险清单。
+- [OpenSandbox 源码走读（四）：出口网络——NetworkPolicy、Egress Sidecar 与池化出口](https://daidaij.github.io/p/opensandbox-4-egress/)：OpenSandbox 源码走读（四）：出口网络怎么用 NetworkPolicy 与 egress sidecar 实现，以及池化出口的复用逻辑。
+- [OpenSandbox 源码走读（三）：池化设计——Template 更新、分配注入与 S3 会话同步](https://daidaij.github.io/p/opensandbox-3-pool/)：OpenSandbox 源码走读（三）：池化设计如何把秒级起步的建箱压到毫秒级——Template 更新、分配注入与 S3 会话同步。
+- [OpenSandbox 源码走读（二）：Sandbox Lease 与生命周期管理](https://daidaij.github.io/p/opensandbox-2-lease/)：OpenSandbox 源码走读（二）：用 Sandbox Lease 解决“创建者崩溃后沙箱没人删”的生命周期难题。
+- [OpenSandbox 源码走读（一）：CRD Controller 与 Reconcile 循环](https://daidaij.github.io/p/opensandbox-1-reconcile/)：OpenSandbox 源码走读（一）：三个 CRD 与对应 Reconciler 的职责划分，从 reconcile 循环看沙箱是如何被调谐出来的。
+- [mmdx：给 AI agent 用的 Mermaid 渲染器怎么设计](https://daidaij.github.io/p/mmdx-design/)：给 AI agent 设计的 Mermaid 渲染器 mmdx：如何在“LLM 写得出语法”和“交得出图”之间补上校验、渲染与降级链路。
+- [Mermaid 主题定制暗坑大全](https://daidaij.github.io/p/mermaid-theme-pitfalls/)：Mermaid 主题定制的暗坑合集：Theme.calculate 的覆盖顺序、颜色散落的位置，以及用 getComputedStyle 验证 CSS 生效链的方法。
+- [给 MCP 服务器做减法（二）：从 MCP 退到 CLI 的 fail-loud 改造](https://daidaij.github.io/p/cbm-mcp-to-cli/)：给 MCP 服务器做减法（二）：把 cbm 从 stdio MCP 退回 CLI 的 fail-loud 改造，daemon 架构下如何消灭静默失败。
+- [给 MCP 服务器做减法（一）：实测判负的工具与裁剪依据](https://daidaij.github.io/p/cbm-toolset-pruning/)：给 MCP 服务器做减法（一）：以客户端身份实测 cbm 全部工具的真实载荷，列出实测判负的五个工具与裁剪依据。
+- [Higress 端点级断路器（二）：全拉黑放行——最反直觉的设计决策](https://daidaij.github.io/p/higress-endpoint-breaker-all-black/)：Higress 端点级断路器（二）：为什么“所有端点都被拉黑时选择放行”比返回 503 更合理——把时间轴多推一步的推演过程。
+- [Higress 端点级断路器（一）：本地 Provider 的端点屏蔽与 TTL 控制](https://daidaij.github.io/p/higress-endpoint-breaker-ttl/)：Higress 端点级断路器（一）：面向“慢故障”的端点屏蔽设计——去重间隔、慢阈值确认拉黑与 TTL 惰性恢复。
+- [wiki CLI 工具设计](https://daidaij.github.io/p/wiki-cli-design/)：wiki CLI 的设计思路：正文进知识库、项目侧只留窗口链接，收工 hook 自动反转笔记，跨项目检索且不污染项目仓库。
+- [Higress 网关 LLM 端点故障临时屏蔽（Endpoint Failover）](https://daidaij.github.io/p/higress_llm_server_failover_in_router/)：Higress ai-load-balancer 端点软屏蔽：连续失败进冷宫、全屏蔽软回退、失败次数与时间点可观测
+- [Semantic_router](https://daidaij.github.io/p/ai-gateway/)：vllm 语义路由解析
+- [AI 编程助手的上下文压缩：only-cc-lite 设计与 98 个真实会话的压测分析](https://daidaij.github.io/p/only-cc-lite-context-compression/)：从 Headroom 提取的零 ML 依赖上下文压缩库，通过增量压缩和前缀缓存保护，在真实编程助手会话中验证压缩收益
+- [Google ax + substrate：智能体运行时调度架构分析](https://daidaij.github.io/p/google-ax-agent-runtime/)：Google ax + substrate 智能体运行时的架构分析：编排层的调谐循环与事件溯源，和基础设施层之间的职责边界。
+- [AI编程工具TokenPlan横评](https://daidaij.github.io/p/cost_plan/)：token-plan 成本横评
+
+
+## 页面
+
+- [关于](https://daidaij.github.io/about/)
+- [归档](https://daidaij.github.io/archives/)
+- [搜索](https://daidaij.github.io/search/)
+
+- [RSS](https://daidaij.github.io/index.xml)
+
+## 说明
+
+每篇文章的 Markdown 原文位于对应 URL 的 `index.md`，例如 https://daidaij.github.io/p/llm-gateway-hardening-observability/index.md。
