@@ -28,13 +28,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-hugo-modules-
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
+      # Hugo 0.170 的 Dart Sass 集成需要官方 standalone 二进制，
+      # npm 的 sass 包无法作为 embedded compiler 被 Hugo 调用。
       - name: Install Dart Sass
-        run: npm install -g sass@1.108.2
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/dart-sass.tar.gz" \
+            https://github.com/sass/dart-sass/releases/download/1.108.2/dart-sass-1.108.2-linux-x64.tar.gz
+          tar -xzf "$RUNNER_TEMP/dart-sass.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/dart-sass" >> "$GITHUB_PATH"
 
       - name: Setup Hugo
         uses: peaceiris/actions-hugo@v3
