@@ -1,20 +1,22 @@
+{{- $homeMD := .Permalink -}}
+{{- with .OutputFormats.Get "markdown" }}{{ $homeMD = .Permalink }}{{ end -}}
+{{- $postIndex := "" -}}
+{{- with .Site.GetPage "/post" -}}{{- with .OutputFormats.Get "markdown" }}{{ $postIndex = .Permalink }}{{ end -}}{{- end -}}
 # {{ .Site.Title }}
 
-> {{ .Site.Params.description }}
+> {{ .Site.Params.description | default .Site.Params.sidebar.subtitle | plainify | htmlUnescape }}
 
-## 最新文章
+## 站点索引
 
-{{ range first 30 (where .Site.RegularPages "Section" "post") -}}
-- [{{ .Title }}]({{ .Permalink }})：{{ with .Description }}{{ . | htmlUnescape | safeHTML }}{{ else }}{{ .Summary | plainify | truncate 120 "" | htmlUnescape | safeHTML }}{{ end }}
-{{ end }}
+- [首页 Markdown]({{ $homeMD }})
+{{ with $postIndex }}- [文章索引]({{ . }})
+{{ end -}}
+{{- with .OutputFormats.Get "llmsfull" }}- [全站 Markdown 合集]({{ .Permalink }})
+{{ end -}}
+{{- with .OutputFormats.Get "navjson" }}- [navigation.json]({{ .Permalink }})
+{{ end -}}
+{{- with .OutputFormats.Get "RSS" }}- [RSS]({{ .Permalink }})
+{{ end -}}
+- [Sitemap]({{ "sitemap.xml" | absURL }})
 
-## 页面
-
-{{ range .Site.Menus.main -}}
-- [{{ .Name }}]({{ .URL | absURL }})
-{{ end }}
-- [RSS]({{ with .Site.Home.OutputFormats.Get "RSS" }}{{ .Permalink }}{{ end }})
-
-## 说明
-
-每篇文章的 Markdown 原文位于对应 URL 的 `index.md`，例如 {{ range first 1 (where .Site.RegularPages "Section" "post") }}{{ with .OutputFormats.Get "markdown" }}{{ .Permalink }}{{ end }}{{ end }}。
+{{ partial "agent/site-index.md" . }}

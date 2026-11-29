@@ -11,18 +11,39 @@
     --section-separation: 40px;
     // 全局字体大小
     --article-font-size: 1.8rem;
-    // 行内代码背景色
-    --code-background-color: #f8f8f8;
-    // 行内代码前景色（#f8f8f8 上 5.18:1）
-    --code-text-color: #b34700;
+    // 行内代码背景色（低饱和鼠尾草绿）
+    --code-background-color: rgba(125, 145, 132, 0.12);
+    // 行内代码前景色：暖陶土色，避免高饱和橙
+    --code-text-color: #7b5a45;
+    // 莫兰迪色：低饱和鼠尾草绿 + 暖灰，用于搜索高亮、选中态与浮层
+    --pw-accent: #7d9184;
+    --pw-accent-soft: rgba(125, 145, 132, 0.12);
+    --pw-highlight-bg: rgba(125, 145, 132, 0.22);
+    --pw-selected-bg: rgba(125, 145, 132, 0.1);
+    --pw-soft-border: rgba(118, 130, 122, 0.22);
+    --pw-soft-text: #6f7a73;
+    --pw-panel-bg: var(--card-background);
+    --pw-panel-shadow: var(--shadow-l2);
+    --pw-success: #6f8570;
+    --pw-error: #a56a63;
     color-scheme: light;
     // 暗色模式下样式
     &[data-scheme="dark"] {
       color-scheme: dark;
       // 行内代码背景色
-      --code-background-color: #ff6d1b17;
+      --code-background-color: rgba(184, 201, 189, 0.12);
       // 行内代码前景色
-      --code-text-color: #e96900;
+      --code-text-color: #d8b8a6;
+      --pw-accent: #b8c9bd;
+      --pw-accent-soft: rgba(184, 201, 189, 0.1);
+      --pw-highlight-bg: rgba(184, 201, 189, 0.22);
+      --pw-selected-bg: rgba(184, 201, 189, 0.12);
+      --pw-soft-border: rgba(205, 216, 207, 0.14);
+      --pw-soft-text: rgba(226, 232, 227, 0.55);
+      --pw-panel-bg: var(--card-background);
+      --pw-panel-shadow: var(--shadow-l2);
+      --pw-success: #a9bfa9;
+      --pw-error: #c99a93;
     }
   }
 
@@ -69,8 +90,9 @@
   // 文章内容引用块样式
   .article-content {
     blockquote {
-      border-left: 6px solid #358b9a1f !important;
-      background: #3a97431f;
+      border-left: 4px solid var(--pw-accent) !important;
+      border-radius: 12px;
+      background: var(--pw-accent-soft);
     }
   }
   // ---------------------------------------
@@ -114,8 +136,13 @@
   // 设置选中字体的区域背景颜色
   //修改选中颜色
   ::selection {
-    color: #fff;
-    background: #34495e;
+    color: #1f2421;
+    background: var(--pw-accent);
+  }
+
+  [data-scheme="dark"] ::selection {
+    color: #2f3431;
+    background: var(--pw-accent);
   }
   
   a {
@@ -871,8 +898,402 @@ kbd {
   }
 
   //---------------------------------------------------
+  // 文章页的 Markdown 操作：复制 / 查看，方便读者把正文交给 AI 助手
+  .article-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .article-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid var(--pw-soft-border);
+    border-radius: 999px;
+    background: var(--pw-accent-soft);
+    color: var(--card-text-color-secondary);
+    font-family: inherit;
+    font-size: 1.3rem;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+
+    svg {
+      flex-shrink: 0;
+    }
+
+    &:hover {
+      color: var(--pw-accent);
+      border-color: var(--pw-accent);
+      background: var(--pw-highlight-bg);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--pw-accent);
+      outline-offset: 2px;
+    }
+
+    &[data-state="copied"] {
+      color: var(--pw-success);
+      border-color: var(--pw-success);
+    }
+
+    &[data-state="error"] {
+      color: var(--pw-error);
+      border-color: var(--pw-error);
+    }
+  }
+
+  .visually-hidden {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+  }
+
+  //---------------------------------------------------
   // SEO 单 h1：侧栏站点名仅首页保留 h1，其余页面降级为 div。
   // 补回 normalize 给 h1 的默认外边距，保证两种标签渲染完全一致。
   .left-sidebar .site-meta .site-name {
     margin: 0.67em 0;
+  }
+
+  //---------------------------------------------------
+  // 命令面板：Ctrl/Cmd+K 或搜索页入口，搜索与页面操作共用一个入口
+  .menu-key-hint {
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--card-text-color-tertiary);
+    font-size: 1.1rem;
+    font-weight: 400;
+    opacity: 0.8;
+  }
+
+  .command-palette {
+    width: min(640px, calc(100vw - 32px));
+    max-width: none;
+    max-height: min(72vh, 620px);
+    margin: 10vh auto auto;
+    padding: 0;
+    border: 0;
+    border-radius: var(--card-border-radius);
+    background: transparent;
+    color: var(--card-text-color-main);
+    overflow: visible;
+
+    &::backdrop {
+      background: rgba(32, 36, 34, 0.3);
+    }
+
+    &[open] {
+      animation: command-palette-in 0.16s ease-out;
+    }
+  }
+
+  body:has(dialog.command-palette[open]) {
+    overflow: hidden;
+  }
+
+  .command-palette__panel {
+    overflow: hidden;
+    border: 1px solid var(--card-separator-color);
+    border-radius: var(--card-border-radius);
+    background: var(--pw-panel-bg);
+    box-shadow: var(--pw-panel-shadow);
+  }
+
+  .command-palette__field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 12px;
+    padding: 10px 16px;
+    border: 1px solid var(--pw-soft-border);
+    border-radius: 16px;
+    background: var(--pw-accent-soft);
+
+    > svg {
+      width: 20px;
+      height: 20px;
+      color: var(--pw-soft-text);
+      flex-shrink: 0;
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 4px 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--card-text-color-main);
+      font: inherit;
+      font-size: 1.6rem;
+
+      &::placeholder {
+        color: var(--pw-soft-text);
+      }
+
+      &::-webkit-search-cancel-button {
+        -webkit-appearance: none;
+        appearance: none;
+      }
+    }
+  }
+
+  .search-result--empty {
+    padding: 20px 0;
+    color: var(--pw-soft-text);
+    font-size: 1.4rem;
+  }
+
+  //---------------------------------------------------
+  // 搜索页：替换浏览器默认的蓝色清除按钮，保持莫兰迪配色
+  .search-form {
+    &:not(.widget) input {
+      padding-inline-end: calc(var(--button-size) + 36px);
+
+      &::-webkit-search-cancel-button {
+        -webkit-appearance: none;
+        appearance: none;
+      }
+    }
+
+    .search-clear {
+      inset-inline-end: var(--button-size);
+      top: 50%;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      transform: translateY(-50%);
+      border: 0;
+      border-radius: 999px;
+      background: var(--pw-selected-bg);
+      color: var(--pw-soft-text);
+
+      &[hidden] {
+        display: none;
+      }
+
+      &:hover {
+        color: var(--pw-accent);
+        background: var(--pw-highlight-bg);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--pw-accent);
+        outline-offset: 2px;
+      }
+
+      svg {
+        width: 16px;
+        height: 16px;
+        stroke-width: 1.6;
+        color: currentColor;
+      }
+    }
+  }
+
+  .command-palette__close {
+    padding: 3px 8px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--pw-soft-text);
+    font: inherit;
+    font-size: 1.2rem;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--pw-accent);
+      background: var(--card-background);
+    }
+  }
+
+  .command-palette__status {
+    padding: 0 20px;
+    color: var(--pw-soft-text);
+    font-size: 1.2rem;
+
+    &:not(:empty) {
+      padding: 2px 20px 10px;
+    }
+  }
+
+  .command-palette__results {
+    max-height: min(50vh, 430px);
+    margin: 0;
+    padding: 0 0 6px;
+    overflow-y: auto;
+    list-style: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--pw-soft-border) transparent;
+
+    &::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      border-radius: 999px;
+      background: var(--pw-soft-border);
+    }
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .command-palette__group {
+    padding: 10px 20px 6px;
+    color: var(--pw-soft-text);
+    font-size: 1.2rem;
+    font-weight: 600;
+  }
+
+  .command-palette__item {
+    display: block;
+    padding: 11px 20px;
+    border-top: 1px solid transparent;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+
+    & + .command-palette__item {
+      border-top-color: var(--card-separator-color);
+    }
+
+    &:hover,
+    &.is-selected {
+      background: var(--pw-selected-bg);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--pw-accent);
+      outline-offset: -2px;
+    }
+  }
+
+  .command-palette__item-title {
+    display: block;
+    color: var(--card-text-color-main);
+    font-size: 1.45rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .command-palette__item-meta,
+  .command-palette__item-preview {
+    display: block;
+    color: var(--pw-soft-text);
+    font-size: 1.2rem;
+    line-height: 1.5;
+  }
+
+  .command-palette__item-meta {
+    margin-top: 2px;
+  }
+
+  .command-palette__item-preview {
+    display: -webkit-box;
+    margin-top: 3px;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  mark,
+  .command-palette__item mark,
+  .search-result mark {
+    padding: 0 3px;
+    border-radius: 5px;
+    background: var(--pw-highlight-bg);
+    color: inherit;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  .chroma .hl {
+    border-radius: 4px;
+    background: var(--pw-highlight-bg);
+  }
+
+  .command-palette__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--card-separator-color);
+    color: var(--pw-soft-text);
+    font-size: 1.2rem;
+
+    span + span::before {
+      content: "·";
+      margin-right: 14px;
+    }
+
+    kbd {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      color: var(--card-text-color-secondary);
+      font-family: inherit;
+      font-size: 1.2rem;
+    }
+
+    a {
+      margin-left: auto;
+      color: var(--pw-accent);
+    }
+  }
+
+  @keyframes command-palette-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @media (max-width: 767px) {
+    .command-palette {
+      width: calc(100vw - 20px);
+      max-height: 82vh;
+      margin-top: 6vh;
+    }
+
+    .command-palette__results {
+      max-height: 55vh;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .command-palette[open] {
+      animation: none;
+    }
+  }
+
+  @media print {
+    .command-palette,
+    .article-actions {
+      display: none !important;
+    }
   }

@@ -13,6 +13,12 @@
             <input id="search-input" name="keyword" type="search" autocomplete="off" placeholder="{{ T `search.placeholder` }}" />
         </p>
 
+        <button type="button" class="search-clear" data-search-clear aria-label="清空搜索" hidden>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+        </button>
         <button type="submit" title="{{ T `search.title` }}">
             {{ partial "helper/icon" "search" }}
         </button>
@@ -20,7 +26,7 @@
 </search>
 
 <div class="search-result hidden">
-    <h2 class="search-result--title section-title"></h2>
+    <h2 class="search-result--title section-title" aria-live="polite"></h2>
     <div class="search-result--list article-list--compact"></div>
 </div>
 
@@ -29,7 +35,7 @@
 </script>
 
 {{- $opts := dict "minify" hugo.IsProduction "JSXFactory" "createElement" -}}
-{{- $searchScript := resources.Get "ts/search.tsx" | js.Build $opts -}}
+{{- $searchScript := resources.Get "ts/search-custom.tsx" | js.Build $opts | fingerprint -}}
 <script type="text/javascript" src="{{ $searchScript.RelPermalink }}" defer></script>
 
 {{ partialCached "footer/footer" . }}

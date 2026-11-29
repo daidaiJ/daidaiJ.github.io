@@ -1,0 +1,31 @@
+{{- $searchPage := first 1 (where .Site.Pages "Layout" "==" "search") -}}
+{{- $searchPageURL := "" -}}
+{{- $searchJSON := "" -}}
+{{- with $searchPage -}}
+    {{- $page := index . 0 -}}
+    {{- $searchPageURL = $page.RelPermalink -}}
+    {{- with $page.OutputFormats.Get "json" }}{{ $searchJSON = .RelPermalink }}{{ end -}}
+{{- end -}}
+{{- $markdownURL := "" -}}
+{{- with .OutputFormats.Get "markdown" }}{{ $markdownURL = .RelPermalink }}{{ end -}}
+<dialog id="command-palette" class="command-palette" aria-labelledby="command-palette-title"
+    data-index="{{ $searchJSON }}" data-search-page="{{ $searchPageURL }}" data-markdown-url="{{ $markdownURL }}">
+    <div class="command-palette__panel">
+        <h2 id="command-palette-title" class="visually-hidden">快速搜索与操作</h2>
+        <div class="command-palette__field">
+            {{ partial "helper/icon" "search" }}
+            <input id="command-palette-input" type="search" autocomplete="off" spellcheck="false"
+                placeholder="搜索文章，或输入 &gt; 执行操作" aria-label="搜索文章或输入命令"
+                role="combobox" aria-expanded="false" aria-controls="command-palette-results" aria-autocomplete="list" />
+            <button type="button" class="command-palette__close" data-command-palette-close aria-label="关闭快速搜索">Esc</button>
+        </div>
+        <div class="command-palette__status" data-command-palette-status role="status" aria-live="polite"></div>
+        <ul id="command-palette-results" class="command-palette__results" role="listbox" aria-label="搜索结果与操作"></ul>
+        <div class="command-palette__footer">
+            <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+            <span><kbd>Enter</kbd> 打开</span>
+            <span><kbd>Esc</kbd> 关闭</span>
+            {{- with $searchPageURL }}<a href="{{ . }}">搜索页</a>{{ end }}
+        </div>
+    </div>
+</dialog>

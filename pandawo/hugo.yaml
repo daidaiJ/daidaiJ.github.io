@@ -52,12 +52,29 @@ outputFormats:
         baseName: llms
         isPlainText: true
         notAlternative: true
+    llmsfull:
+        mediaType: text/plain
+        baseName: llms-full
+        isPlainText: true
+        notAlternative: true
+    navjson:
+        mediaType: application/json
+        baseName: navigation
+        isPlainText: true
+        notAlternative: true
 
 outputs:
     home:
         - HTML
         - RSS
         - llms
+        - markdown
+        - llmsfull
+        - navjson
+    section:
+        - HTML
+        - RSS
+        - markdown
     page:
         - HTML
         - markdown

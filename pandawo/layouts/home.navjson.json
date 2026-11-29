@@ -1,0 +1,31 @@
+{{- /* 面向 agent 的导航树：首页 → 文章（按时间倒序）+ 主菜单页面。数组顺序即阅读顺序。 */ -}}
+{{- $children := slice -}}
+{{- $postSection := .Site.GetPage "/post" -}}
+{{- if $postSection -}}
+    {{- $posts := $postSection.RegularPagesRecursive -}}
+    {{- $posts = where $posts "Params.hidden" "!=" true -}}
+    {{- $posts = $posts.ByDate.Reverse -}}
+    {{- $postChildren := slice -}}
+    {{- range $posts -}}
+        {{- $node := dict "id" .RelPermalink "kind" "page" "title" (.LinkTitle | default .Title) "url" .Permalink -}}
+        {{- with .Description }}{{ $node = merge $node (dict "description" (. | plainify | strings.TrimSpace)) }}{{ end -}}
+        {{- with .OutputFormats.Get "markdown" }}{{ $node = merge $node (dict "markdown" .Permalink) }}{{ end -}}
+        {{- $postChildren = $postChildren | append $node -}}
+    {{- end -}}
+    {{- $postNode := dict "id" $postSection.RelPermalink "kind" "section" "title" ($postSection.LinkTitle | default "文章") "url" $postSection.Permalink "children" $postChildren -}}
+    {{- with $postSection.OutputFormats.Get "markdown" }}{{ $postNode = merge $postNode (dict "markdown" .Permalink) }}{{ end -}}
+    {{- $children = $children | append $postNode -}}
+{{- end -}}
+{{- range .Site.Menus.main -}}
+    {{- with .Page -}}
+        {{- $node := dict "id" .RelPermalink "kind" "page" "title" (.LinkTitle | default .Title) "url" .Permalink -}}
+        {{- with .Description }}{{ $node = merge $node (dict "description" (. | plainify | strings.TrimSpace)) }}{{ end -}}
+        {{- with .OutputFormats.Get "markdown" }}{{ $node = merge $node (dict "markdown" .Permalink) }}{{ end -}}
+        {{- $children = $children | append $node -}}
+    {{- end -}}
+{{- end -}}
+{{- $root := dict "id" "/" "kind" "home" "title" .Site.Title "url" .Permalink -}}
+{{- with .OutputFormats.Get "markdown" }}{{ $root = merge $root (dict "markdown" .Permalink) }}{{ end -}}
+{{- with .Site.Params.description }}{{ $root = merge $root (dict "description" (. | plainify | strings.TrimSpace)) }}{{ end -}}
+{{- $root = merge $root (dict "children" $children) -}}
+{{- dict "schemaVersion" 1 "baseURL" .Site.BaseURL "language" .Site.Language.Lang "root" $root | jsonify (dict "indent" "  ") -}}

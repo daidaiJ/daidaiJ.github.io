@@ -91,6 +91,9 @@
                     {{ partial "helper/icon" . }}
                 {{ end }}
                 <span>{{- .Name -}}</span>
+                {{- if and .Page (eq .Page.Layout "search") -}}
+                    <kbd class="menu-key-hint">Ctrl K</kbd>
+                {{- end -}}
             </a>
         </li>
         {{ end }}

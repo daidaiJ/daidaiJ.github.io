@@ -2,11 +2,17 @@
 {{- $result := slice -}}
 
 {{- range $pages -}}
+    {{- $tags := slice -}}
+    {{- range .GetTerms "tags" -}}
+        {{- $tags = $tags | append .LinkTitle -}}
+    {{- end -}}
     {{- $data := dict
         "title" .Title
+        "description" (partial "data/description" .)
+        "tags" $tags
         "date" .Date
         "permalink" .RelPermalink
-        "content" (.Plain | truncate 500 "")
+        "content" .Plain
     -}}
 
     {{- $image := partial "helper/image" (dict "Image" .Params.image "Resources" .Resources "Context" .) -}}

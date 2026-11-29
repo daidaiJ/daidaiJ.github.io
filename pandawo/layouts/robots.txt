@@ -21,3 +21,5 @@ Allow: /
 
 Sitemap: https://daidaij.github.io/sitemap.xml
 # LLM index: https://daidaij.github.io/llms.txt
+# Full Markdown corpus: https://daidaij.github.io/llms-full.txt
+# Navigation tree: https://daidaij.github.io/navigation.json

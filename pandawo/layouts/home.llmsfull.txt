@@ -1,0 +1,18 @@
+{{- /* 全站 Markdown 合集：让 agent 一次请求拿到全部文章，避免逐页抓取。 */ -}}
+{{- $posts := where .Site.RegularPages "Section" "post" -}}
+{{- $posts = where $posts "Params.hidden" "!=" true -}}
+{{- $posts = $posts.ByDate.Reverse -}}
+# {{ .Site.Title }} — 全站 Markdown 合集
+
+> {{ .Site.Params.description | default .Site.Params.sidebar.subtitle | plainify | htmlUnescape }}
+
+共 {{ len $posts }} 篇文章，按发布时间倒序排列。每篇以 `Source:` 行分隔。
+
+{{ range $posts -}}
+================
+Source: {{ with .OutputFormats.Get "markdown" }}{{ .Permalink }}{{ else }}{{ .Permalink }}{{ end }}
+================
+
+{{ partial "agent/page-markdown.md" . }}
+
+{{ end -}}
