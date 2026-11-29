@@ -1,4 +1,12 @@
-# claude mem 提示词总结笔记
+# Claude_mem_prompt
+
+> 总结claude mem 插件中用到的提示词
+
+- 发布：2026-02-28 · 标签：Golang
+- 原文：https://daidaij.github.io/p/mem_prompt/ · [Markdown](https://daidaij.github.io/p/mem_prompt/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
 
 > 年后回来比较忙，今天才有一点时间总结一下假期对claude mem 的上下文管理研究
 

@@ -1,5 +1,11 @@
 # 一个gptapi 桌面套件
-------
+
+- 发布：2024-12-02 · 标签：Ai、Qt
+- 原文：https://daidaij.github.io/p/%E4%B8%80%E4%B8%AAgptapi-%E6%A1%8C%E9%9D%A2%E5%A5%97%E4%BB%B6/ · [Markdown](https://daidaij.github.io/p/%E4%B8%80%E4%B8%AAgptapi-%E6%A1%8C%E9%9D%A2%E5%A5%97%E4%BB%B6/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 使用了pyside6 和qfluentwidget 做的界面，qfluent 主要是用了侧边导航栏，后期考虑去掉这个依赖进一步减少编译后执行文件大小。
 [chatdesk 桌面套件连接](https://gitee.com/adamszhang/panda-technology-stack/tree/master/python/chatdesk)
 ![桌面套件ui](asset/chatdesk.png)

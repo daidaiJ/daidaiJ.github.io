@@ -1,5 +1,13 @@
 # OpenSandbox Pool 压测自噬复盘：销毁 293，运行 193
-------
+
+> 复盘 OpenSandbox Pool 压测中的“自噬”现象：销毁量畸高、供给与回收并存、池冻结的定位过程和最终结论。
+
+- 发布：2026-09-12 · 标签：Kubernetes、OpenSandbox、压测排障
+- 原文：https://daidaij.github.io/p/opensandbox-pool-churn/ · [Markdown](https://daidaij.github.io/p/opensandbox-pool-churn/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 9 月 10 日在 13 节点集群上给 OpenSandbox 的池化模式做压测，撞上一组反直觉的数字：全程销毁了 293 个池 pod，Running 峰值只有 193——池子在一边等 pod 一边删 pod。当天闭环：根因定位、对照上游 #1423、A/B 验证修复（PR #1425）。这篇按证据链复盘，重点是一张快照的反推和几个推翻直觉的结论。
 
 ## 现象四件套

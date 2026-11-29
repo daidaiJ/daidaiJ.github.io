@@ -1,5 +1,13 @@
 # Google ax + substrate：智能体运行时调度架构分析
-------
+
+> Google ax + substrate 智能体运行时的架构分析：编排层的调谐循环与事件溯源，和基础设施层之间的职责边界。
+
+- 发布：2026-06-07 · 标签：智能体、Kubernetes
+- 原文：https://daidaij.github.io/p/google-ax-agent-runtime/ · [Markdown](https://daidaij.github.io/p/google-ax-agent-runtime/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > Google 开源了两套用于运行长时间智能体（Agent）的组件：**ax** 和 **substrate**。ax 负责业务编排和会话管理，substrate 负责沙箱实例的生命周期调度。两者组合解决了 LLM 智能体运行时的核心问题：**一个有状态的 Agent 进程，在空闲时如何保存全部状态并释放计算资源，新请求来了怎么快速恢复。**
 
 ## 架构总览：两层设计

@@ -1,5 +1,13 @@
 # OpenSandbox 源码走读（三）：池化设计——Template 更新、分配注入与 S3 会话同步
-------
+
+> OpenSandbox 源码走读（三）：池化设计如何把秒级起步的建箱压到毫秒级——Template 更新、分配注入与 S3 会话同步。
+
+- 发布：2026-09-06 · 标签：OpenSandbox、K8s、Sandbox、Ai-Agent
+- 原文：https://daidaij.github.io/p/opensandbox-3-pool/ · [Markdown](https://daidaij.github.io/p/opensandbox-3-pool/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 前两篇看了 CRD 模型和创建链路，这篇讲我觉得整套系统里工程含金量最高的部分：池化。AI agent 场景下沙箱创建动辄十几秒，用户等不了——所以要把 pod 提前建好捂热，create 时直接分配。但"复用已运行的 pod"这个约束会连锁引出一堆问题：模板更新了怎么办？用户身份怎么在分配时刻注进去？上一个用户的会话数据怎么保证不串到下一个用户？这篇沿着"模板 → 池 → 分配 → 会话同步"把这条线走完。
 
 ## 为什么要池化

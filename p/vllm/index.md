@@ -1,5 +1,13 @@
-# vLLM 部署大模型手册
------
+# Vllm deploy
+
+> 常见的vllm 部署llm 配置
+
+- 发布：2026-02-09 · 标签：Python、Llm
+- 原文：https://daidaij.github.io/p/vllm/ · [Markdown](https://daidaij.github.io/p/vllm/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 以Qwen2.5-32B-Instruct 为例子  
 基本命令：  
 `python3 -m vllm.entrypoints.openai.api_server --trust-remote-code --enable-prefix-caching --disable-log-requests --model /data --gpu-memory-utilization 0.90 -tp 8 --port 8000 --served-model-name Qwen2.5-32B-Instruct --max-model-len 32768`

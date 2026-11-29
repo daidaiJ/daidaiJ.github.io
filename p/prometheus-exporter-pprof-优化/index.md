@@ -1,5 +1,11 @@
 # Prometheus exporter pprof 优化
-----
+
+- 发布：2024-12-02 · 标签：性能优化、观测
+- 原文：https://daidaij.github.io/p/prometheus-exporter-pprof-%E4%BC%98%E5%8C%96/ · [Markdown](https://daidaij.github.io/p/prometheus-exporter-pprof-%E4%BC%98%E5%8C%96/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 这个工程是 基于 Prometheus client-go 的库来开发的，这个库的主要流程是将 collector 的数据用http server的形式通过metrics 路由交出去，背景状况是现在这个收集器的收集间隔很长基本上是6个小时更新一次，但是负责抓取这些指标数据的服务leader 又不同意改成6小时的大跨度，所以之前的措施是把硬件采集的数据缓存起来，但是更新后的版本cpu占用率和响应时间都没太大优化，需要定位这个问题
 ## 怎么采集后台运行进程性能数据
 1. 使用`ps -ef | grep xxx` 来获取进程号pid

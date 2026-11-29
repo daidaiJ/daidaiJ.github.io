@@ -1,4 +1,13 @@
-# SqlModel 教程之外的实用操作
+# Sqlmodel 官方文档之外的操作
+
+> 官方教程之外的实用内容
+
+- 发布：2025-12-23 · 标签：Python
+- 原文：https://daidaij.github.io/p/sqlmodel-advance-action/ · [Markdown](https://daidaij.github.io/p/sqlmodel-advance-action/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 sqlmodel 官方的一些教程基本上都是偏向python 查询到model 实例再操作的循环流程，对于一些可能有大批量数据的场景来说不是很友好，毕竟cython 比数据操作会更慢。
 下面就是近期遇到并发掘的一些实用操作
 ## 同异步会话创建

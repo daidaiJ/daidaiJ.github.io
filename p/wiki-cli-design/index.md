@@ -1,5 +1,13 @@
 # wiki CLI 工具设计
-------
+
+> wiki CLI 的设计思路：正文进知识库、项目侧只留窗口链接，收工 hook 自动反转笔记，跨项目检索且不污染项目仓库。
+
+- 发布：2026-08-23 · 标签：Golang、Cli、知识库
+- 原文：https://daidaij.github.io/p/wiki-cli-design/ · [Markdown](https://daidaij.github.io/p/wiki-cli-design/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 一个基于 agent hook 设计的命令行工具：会话结束 hook 自动跑同步，把项目 wiki 知识、Obsidian 校对、Hugo 博客发布串成一条自动化流水线。核心思想：hook 驱动自动化，数据面与控制流分离。源码：[daidaiJ/my-wiki-repo](https://github.com/daidaiJ/my-wiki-repo)
 
 ## 动机：笔记散落十几个仓库

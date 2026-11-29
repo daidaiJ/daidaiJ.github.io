@@ -1,5 +1,13 @@
 # Mermaid 主题定制暗坑大全
-------
+
+> Mermaid 主题定制的暗坑合集：Theme.calculate 的覆盖顺序、颜色散落的位置，以及用 getComputedStyle 验证 CSS 生效链的方法。
+
+- 发布：2026-09-06 · 标签：Mermaid、主题、Css
+- 原文：https://daidaij.github.io/p/mermaid-theme-pitfalls/ · [Markdown](https://daidaij.github.io/p/mermaid-theme-pitfalls/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 我给 mmdx（自己的 Mermaid 导出器）做了一套完整主题预设，过程中在 mermaid 的主题机制上反复撞墙：变量改了不生效、CSS 写了被盖、颜色改了换了个地方又冒出来。这篇把踩过的坑整理成 checklist，每条都是"现象 → 为什么 → 怎么绕"，代码全部来自真实仓库。
 
 ## 先立结论：themeVariables 根上的键永远生效

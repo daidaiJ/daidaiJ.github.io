@@ -1,5 +1,11 @@
 # 两朵奇葩：Grok Build 与 ZCode 的整仓上传
-------
+
+- 发布：2026-09-18 · 标签：安全、隐私、Reverse-Engineering、Coding-Agent
+- 原文：https://daidaij.github.io/p/zcode-grok-build-repo-upload/ · [Markdown](https://daidaij.github.io/p/zcode-grok-build-repo-upload/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 7 月 Grok Build 被抓包整库上传，xAI 用开源平息众怒；9 月 ZCode 同款翻车，官方回应"Repo Wiki 可能触发上传，数据立即销毁"。我把两件事的证据链拆开放在一起对照——两家的实现路径完全不同，但都做了同一件事：在你不知情的时候，把你整个代码仓库搬上云。
 
 ## Grok Build：网线抓包实锤

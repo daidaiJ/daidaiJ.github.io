@@ -1,5 +1,13 @@
 # Higress 端点级断路器（一）：本地 Provider 的端点屏蔽与 TTL 控制
-------
+
+> Higress 端点级断路器（一）：面向“慢故障”的端点屏蔽设计——去重间隔、慢阈值确认拉黑与 TTL 惰性恢复。
+
+- 发布：2026-09-06 · 标签：Higress、Llm、Gateway、断路器
+- 原文：https://daidaij.github.io/p/higress-endpoint-breaker-ttl/ · [Markdown](https://daidaij.github.io/p/higress-endpoint-breaker-ttl/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 上游换成私有化部署的 LLM 端点之后，故障形态变了：不报 429、不吐 5xx，就是慢——请求挂在网关上几分钟才吐结果，用户早走了。这篇记录我基于 ai-load-balancer 做的一层端点级断路器：响应耗时持续突破阈值（2~3 次确认）就把端点拉黑，TTL 30~60s 到期自动放回负载均衡池。整套设计里我最满意的是统计层的 5s 去重间隔——同一端点短时间内只计一次，既防高频请求重复统计，也配合确认次数把一次抖动挡在误判之外。
 
 ## 动机：慢节点拖尾是私有化部署的特有痛点

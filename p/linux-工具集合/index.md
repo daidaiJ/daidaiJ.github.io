@@ -1,4 +1,13 @@
 # Linux 工具集合
+
+> 个人自用
+
+- 发布：2024-12-06 · 标签：Linux
+- 原文：https://daidaij.github.io/p/linux-%E5%B7%A5%E5%85%B7%E9%9B%86%E5%90%88/ · [Markdown](https://daidaij.github.io/p/linux-%E5%B7%A5%E5%85%B7%E9%9B%86%E5%90%88/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 ## cli类
 - bat  替代cat
 - yazi 文件浏览器

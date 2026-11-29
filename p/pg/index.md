@@ -1,4 +1,13 @@
-# 使用pg统计资源用时
+# 使用pg 对资源用时进行统计
+
+> Use pg database to count online time
+
+- 发布：2025-12-05 · 标签：Python
+- 原文：https://daidaij.github.io/p/pg/ · [Markdown](https://daidaij.github.io/p/pg/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 近期项目上有个相关资源用时统计的需求，我个人想了一个简单的统计demo
 ## 大致需求
 有个资源有唯一id ，需要根据开机时间，关机时间统计按当天（近似实时），天，周，月，年的维度计算用时数据

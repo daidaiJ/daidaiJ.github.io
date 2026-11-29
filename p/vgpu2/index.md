@@ -1,4 +1,13 @@
-# 从HAMi vGPU Monitor 排错开始
+# HAMI vgpu monitor 解析：（二）
+
+> HAMI vgpu原理解析笔记
+
+- 发布：2026-01-09 · 标签：Golang、Python
+- 原文：https://daidaij.github.io/p/vgpu2/ · [Markdown](https://daidaij.github.io/p/vgpu2/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 近期项目中hami vgpu monitor 的vgpu 利用率一直获取为0，但是节点上的物理卡nvidia-smi 利用率为100% 附近，两者显然是冲突的，下面是排查的过程，包括一些工具脚本的开发
 
 ## 解析cache 文件

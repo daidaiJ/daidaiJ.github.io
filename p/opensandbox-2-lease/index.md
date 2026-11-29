@@ -1,5 +1,13 @@
 # OpenSandbox 源码走读（二）：Sandbox Lease 与生命周期管理
-------
+
+> OpenSandbox 源码走读（二）：用 Sandbox Lease 解决“创建者崩溃后沙箱没人删”的生命周期难题。
+
+- 发布：2026-09-06 · 标签：OpenSandbox、K8s、Sandbox、Ai-Agent
+- 原文：https://daidaij.github.io/p/opensandbox-2-lease/ · [Markdown](https://daidaij.github.io/p/opensandbox-2-lease/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 沙箱这类"按需创建、用完即弃"的资源，最怕的不是创建慢，而是没人回收——客户端崩了、网络断了，服务端还替它养着一个占 CPU 占内存的容器。这次把 OpenSandbox 的 lease（租约）机制翻了一遍：TTL 怎么算、到期谁去杀、续约有几条路、以及"伪永久"模式的清理边界。代码基于 main 分支（2026-08 核对）。
 
 ## 为什么需要 lease：没有它会出什么事故

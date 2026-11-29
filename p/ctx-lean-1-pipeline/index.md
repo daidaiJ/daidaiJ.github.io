@@ -1,5 +1,13 @@
 # 上下文减法（一）：压缩工具输出的三条路线
-------
+
+> 上下文减法第一篇：按拦截位置把压缩工具输出的方案分成三条路线（命令执行点、API 传输层、工具封装层），重点比较各自的失效方式。
+
+- 发布：2026-09-12 · 标签：Mcp、Agent、Token优化
+- 原文：https://daidaij.github.io/p/ctx-lean-1-pipeline/ · [Markdown](https://daidaij.github.io/p/ctx-lean-1-pipeline/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > agent 干活的成本大头是工具输出：一次构建日志、一份搜索结果、一次 grep，动辄几千 token 进上下文。这半年陆续用了三个从"输出进上下文之前"下手的工具：rtk（命令执行点）、headroom（API 传输层）、context-mode（工具封装层），自己也从 headroom fork 过一个压缩库（only-cc-lite）。这篇按拦截位置整理三条路线的差异，重点是各自的失效方式——压缩率是宣传数字，怎么失效才决定敢不敢用。
 
 ## 路线一：rtk，在命令执行点包一层

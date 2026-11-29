@@ -1,5 +1,10 @@
 # TLS 和 H2 配置
-------
+
+- 发布：2024-12-02 · 标签：网络
+- 原文：https://daidaij.github.io/p/tls-%E5%92%8C-h2-%E9%85%8D%E7%BD%AE/ · [Markdown](https://daidaij.github.io/p/tls-%E5%92%8C-h2-%E9%85%8D%E7%BD%AE/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
 
 ## TLS 证书签发流程
 

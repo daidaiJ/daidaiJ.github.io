@@ -1,5 +1,13 @@
 # OpenSandbox 源码走读（一）：CRD Controller 与 Reconcile 循环
-------
+
+> OpenSandbox 源码走读（一）：三个 CRD 与对应 Reconciler 的职责划分，从 reconcile 循环看沙箱是如何被调谐出来的。
+
+- 发布：2026-09-06 · 标签：OpenSandbox、K8s、Sandbox、Ai-Agent
+- 原文：https://daidaij.github.io/p/opensandbox-1-reconcile/ · [Markdown](https://daidaij.github.io/p/opensandbox-1-reconcile/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 最近在看 OpenSandbox（阿里的沙箱开源项目）的控制面实现。它把"沙箱"建模成 K8s CRD，用一个 controller-runtime 算子驱动整个生命周期。这篇是我对自己 fork 里 `kubernetes/` 目录的走读笔记：从 `POST /sandboxes` 的参数怎么落进 BatchSandbox spec，到 Reconcile 每一步在干什么，再到失败之后靠什么重试。代码都来自本地 clone（controller-runtime v0.21.0）。
 
 ## 全景：三个 CRD，两条回路

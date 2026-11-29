@@ -1,5 +1,13 @@
 # Higress 网关 LLM 端点故障临时屏蔽（Endpoint Failover）
-------
+
+> Higress ai-load-balancer 端点软屏蔽：连续失败进冷宫、全屏蔽软回退、失败次数与时间点可观测
+
+- 发布：2026-08-01 · 标签：Higress、Llm、Wasm、Golang
+- 原文：https://daidaij.github.io/p/higress_llm_server_failover_in_router/ · [Markdown](https://daidaij.github.io/p/higress_llm_server_failover_in_router/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 给 LLM 网关做选端的时候碰到一个绕不开的问题：供应商端点的故障大多是"业务性"的——429 限流、配额耗尽、5xx，连接层完全正常，Envoy Outlier Detection 这种平台健康检查根本发现不了。所以在 ai-load-balancer 选端前加了一层黑名单过滤器：失败端点暂时打入冷宫，惩罚期过了再放回候选池。整个设计最核心的理念是软屏蔽——被屏蔽不等于不可用，只是低优先级。
 
 ## 需求拆解

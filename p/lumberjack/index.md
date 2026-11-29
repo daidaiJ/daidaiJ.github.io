@@ -1,5 +1,13 @@
 # lumberjack 日志库组件权限陷阱
-------
+
+> 排查 lumberjack 滚动日志文件权限变成 0600 的坑：默认收紧权限是为了审计要求，想自定义只能先按目标权限把文件建出来让它复制。
+
+- 发布：2025-07-20 · 标签：Golang、Bugfix
+- 原文：https://daidaij.github.io/p/lumberjack/ · [Markdown](https://daidaij.github.io/p/lumberjack/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 之前一直使用go zero 的logx 组件来创建一个滚动日志，对filebeat 日志收集容器兼容性很好；近期在换成zero log+ lumberjack 的这套方案时用，和filebeat 的边车模式产生了冲突；
 ## 现象  
 filebeat 服务告警，指向的日志文件权限不可访问；使用webssh 上去查看时发现`ls -al` 看到的权限是"0600"，也就是说不支持其他用户组的服务去访问，于是检查代码，发现并未手动创建日志，赋予0600文件权限，所以问题是lumberjack组件内部的默认文件权限是0600。  

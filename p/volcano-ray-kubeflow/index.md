@@ -1,4 +1,12 @@
-# 使用Volcano调度器执行分布式任务记录实践记录
+# Volcano调度器执行分布式任务记录
+
+> 使用Volcano调度器执行分布式任务记录
+
+- 发布：2026-02-09 · 标签：Volcano、Ray、Kubeflow、Pytorch、Distributed-Computing
+- 原文：https://daidaij.github.io/p/volcano-ray-kubeflow/ · [Markdown](https://daidaij.github.io/p/volcano-ray-kubeflow/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
 
 > 记录下如何使用Volcano调度器运行Ray分布式计算任务，以及使用Kubeflow Training Operator v1（老版本，限制v2 重构了）进行PyTorch模型训练的完整实践。
 

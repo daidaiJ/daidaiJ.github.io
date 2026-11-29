@@ -1,5 +1,11 @@
 # llm 知识抽取管线
-------
+
+- 发布：2024-12-02 · 标签：Ai
+- 原文：https://daidaij.github.io/p/llm-%E7%9F%A5%E8%AF%86%E6%8A%BD%E5%8F%96%E7%AE%A1%E7%BA%BF/ · [Markdown](https://daidaij.github.io/p/llm-%E7%9F%A5%E8%AF%86%E6%8A%BD%E5%8F%96%E7%AE%A1%E7%BA%BF/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 利用prompt模板，从文档中抽取出知识，并控制输出格式，完成知识抽取管线
 ## prompt模板
 ```python

@@ -1,5 +1,13 @@
 # websearch-mcpserver 复盘：聚合为什么重做了四次
-------
+
+> 复盘 websearch-mcpserver 的聚合逻辑为什么重做了四次：聚合是检索工具真正的核心竞争力，不能外包给上游搜索 API。
+
+- 发布：2026-09-12 · 标签：Mcp、搜索引擎、Go
+- 原文：https://daidaij.github.io/p/websearch-mcpserver-evolution/ · [Markdown](https://daidaij.github.io/p/websearch-mcpserver-evolution/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 自建检索服务 2026-03-20 init，六个月 78 个 commit，Go 实现。聚合设计重做了四次，没有一次是计划好的——每次都是撞上一个靠不住的东西才动手。这篇按"是什么靠不住"组织，同时把核心模块的真实实现放进来：引擎接口、KeyPool、apipool、Wigolo 评分管线。工具链的三件套（academicsearch / cleanfetch / pdf_parser）另成一篇。
 
 ## 前提：三个约束

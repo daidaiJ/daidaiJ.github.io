@@ -1,4 +1,13 @@
-# 大模型的lora 想法
+# 结合lora和离线学习的llm蒸馏策略
+
+> idea for lora finetune/distill llm
+
+- 发布：2025-12-05 · 标签：Ai
+- 原文：https://daidaij.github.io/p/llm/ · [Markdown](https://daidaij.github.io/p/llm/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 大模型本身在推理部署的场景下对模型显存的占用量就是很夸张的，导致训练大模型成本很高，基于lora 在领域语料上继续学习垂直知识是一个低成本的最佳实践，最近组里也在测试蒸馏学习的最佳实践，便有了如下的想法，估计很多人都已经付诸于实践了，我这点东西只是记录下碎片化的idea。
 ## 简单的模型蒸馏
 在前几年bert刷分的时代，bert 蒸馏技术在印象中可以简单归纳为两种:

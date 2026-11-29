@@ -1,4 +1,13 @@
-# 链路追踪示例
+# otle
+
+> go 服务中使用opentelemetery
+
+- 发布：2025-04-18 · 标签：Golang
+- 原文：https://daidaij.github.io/p/otle/ · [Markdown](https://daidaij.github.io/p/otle/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 ``` go
 package main
 

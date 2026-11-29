@@ -1,4 +1,13 @@
-# LLM 流式响应的 usage 怎么统计？
+# 统计大模型流式响应的token usage
+
+> how to collect usage of sse response
+
+- 发布：2026-04-15 · 标签：Python、Http
+- 原文：https://daidaij.github.io/p/sse-usage/ · [Markdown](https://daidaij.github.io/p/sse-usage/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 以Openai api 为例
 
 现在大模型流式输出应用很广泛了，很多webui 上附加的打字机效果，视觉体验确实好。但是这种场景下咋统计大模型的token 用量

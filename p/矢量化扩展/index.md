@@ -1,5 +1,11 @@
 # 矢量化扩展
------
+
+- 发布：2024-12-02 · 标签：性能优化、Cpp
+- 原文：https://daidaij.github.io/p/%E7%9F%A2%E9%87%8F%E5%8C%96%E6%89%A9%E5%B1%95/ · [Markdown](https://daidaij.github.io/p/%E7%9F%A2%E9%87%8F%E5%8C%96%E6%89%A9%E5%B1%95/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 ##
 ```cpp
 #include <array>

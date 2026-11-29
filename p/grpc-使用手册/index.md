@@ -1,5 +1,11 @@
 # gRPC 使用手册
+
+- 发布：2024-12-02 · 标签：应用层协议
+- 原文：https://daidaij.github.io/p/grpc-%E4%BD%BF%E7%94%A8%E6%89%8B%E5%86%8C/ · [Markdown](https://daidaij.github.io/p/grpc-%E4%BD%BF%E7%94%A8%E6%89%8B%E5%86%8C/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
 ---
+
 ## 环境准备 
 grpc 是使用protobuf 协议的
 需要安装对应的编译器

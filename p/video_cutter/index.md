@@ -1,5 +1,13 @@
-# 视频流切片服务设计
--------
+# Videocutter
+
+> 一个视频流切片服务设计
+
+- 发布：2025-07-14 · 标签：Golang、Video
+- 原文：https://daidaij.github.io/p/video_cutter/ · [Markdown](https://daidaij.github.io/p/video_cutter/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 这里记录下终端录制视频流切片并上传的流程设计与优化过程：
     1. ffmpeg -i rtmp://xxxxx:1935/yyyy/zzzz/vision -c:v h264 -flags +cgop -g 0 -hls_flags program_date_time -hls_list_size 0 -hls_time 10 /app/data/record.m3u8 -y  
     2. ffmpeg  -hide_banner -f concat -safe 0 -i files.txt -ss 00:00:18 -t 00:00:40 -c copy -hls_list_size 0 ./output.m3u8   

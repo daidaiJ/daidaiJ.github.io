@@ -1,5 +1,11 @@
 # 自用 LLM 网关的加固与观测：从威胁模型到日报
-------
+
+- 发布：2026-11-01 · 标签：Llm、Gateway、安全、观测
+- 原文：https://daidaij.github.io/p/llm-gateway-hardening-observability/ · [Markdown](https://daidaij.github.io/p/llm-gateway-hardening-observability/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 一台 2C2G 的小机器，把几个上游模型聚合成一个端点分发给朋友，一人一把 key。加固和观测做完，最值钱的不是某个开关，而是几条判断：暴露面按「身份」收敛，观测的第一条纪律是别把被观测的数据弄坏，验证尽量在零成本的路径上做。这篇只讲策略与取舍，不写具体地址、凭据、上游和产品细节。
 
 ## 先画威胁模型，再谈清单

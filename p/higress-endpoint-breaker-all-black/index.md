@@ -1,5 +1,12 @@
 # Higress 端点级断路器（二）：全拉黑放行——最反直觉的设计决策
-------
+
+> Higress 端点级断路器（二）：为什么“所有端点都被拉黑时选择放行”比返回 503 更合理——把时间轴多推一步的推演过程。
+
+- 发布：2026-09-06 · 标签：Higress、Llm、Gateway、断路器
+- 原文：https://daidaij.github.io/p/higress-endpoint-breaker-all-black/ · [Markdown](https://daidaij.github.io/p/higress-endpoint-breaker-all-black/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
 
 > 系列第二篇。上一篇写了慢故障的统计口径——5s 去重间隔、70s 慢阈值 × 2~3 次确认拉黑、TTL 30~60s 惰性恢复，这一篇只讲一个分支：**当所有端点都被拉黑时，插件选择放行、不做屏蔽**，让请求继续打到所有节点上。第一次推演到这个 case 时，我的直觉答案是"该 503"；把时间轴往下多推一步，就改了主意。
 

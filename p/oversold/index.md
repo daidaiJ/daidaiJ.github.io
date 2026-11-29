@@ -1,5 +1,13 @@
 # HAMI 虚拟化原理与资源超卖机制
 
+> HAMI vGPU 虚拟化原理笔记
+
+- 发布：2026-01-29 · 标签：Golang、Kubernetes
+- 原文：https://daidaij.github.io/p/oversold/ · [Markdown](https://daidaij.github.io/p/oversold/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > HAMI（HAMi）是一个开源的 vGPU 方案，本文从调度器原理、资源超卖两个方面做个总结。
 
 

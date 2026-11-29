@@ -1,5 +1,13 @@
 # OpenSandbox 源码走读（五·收官）：踩坑合集——3s 轮询、execd 限制与风险清单
-------
+
+> OpenSandbox 源码走读收官篇：3s 轮询、execd 限制等踩坑点的源码定位，以及一份使用风险清单。
+
+- 发布：2026-09-06 · 标签：OpenSandbox、K8s、Sandbox、Ai-Agent
+- 原文：https://daidaij.github.io/p/opensandbox-5-pitfalls/ · [Markdown](https://daidaij.github.io/p/opensandbox-5-pitfalls/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 系列最后一篇，不讲架构，专讲坑。调研和使用 OpenSandbox 过程中踩过、或者差点踩到的坑，按"现象 → 定位 → 根因 → 对策"整理成独立小节，可以直接当 checklist 用。
 
 ## 3s 轮询：任务调度的来龙去脉

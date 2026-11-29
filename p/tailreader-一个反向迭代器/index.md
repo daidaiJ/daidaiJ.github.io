@@ -1,5 +1,11 @@
 # TailReader 一个反向迭代器
-------
+
+- 发布：2024-12-02 · 标签：Golang
+- 原文：https://daidaij.github.io/p/tailreader-%E4%B8%80%E4%B8%AA%E5%8F%8D%E5%90%91%E8%BF%AD%E4%BB%A3%E5%99%A8/ · [Markdown](https://daidaij.github.io/p/tailreader-%E4%B8%80%E4%B8%AA%E5%8F%8D%E5%90%91%E8%BF%AD%E4%BB%A3%E5%99%A8/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 面对大文本获取最后的消息，向前遍历go 目前没有现成的接口
 
 ## 设计思路

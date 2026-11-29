@@ -1,4 +1,13 @@
-# 记录一次harbor 镜像报错失败的定位流程
+# Docker push unauthorized
+
+> docker 推送大镜像异常，报告unauthorized
+
+- 发布：2026-01-14 · 标签：Harbor
+- 原文：https://daidaij.github.io/p/docker-push-unauthorized/ · [Markdown](https://daidaij.github.io/p/docker-push-unauthorized/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 问题背景:  
 > 在通过docker client 库向harbor 仓库推送一个28G 左右的镜像时，会遇到推送到100% 左右出现`unauthorized: unauthorized to access repository: project_name/repo_name `的报错，导致整个job 失败，然后出现重试，导致业务层面看到push 进度从100%--> 0% 的奇怪现象
 

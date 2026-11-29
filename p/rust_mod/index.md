@@ -1,5 +1,13 @@
-# rust 项目组织
------
+# Rustmod
+
+> 一个便于快速理解的rust 项目组织示例
+
+- 发布：2025-05-19 · 标签：Rust
+- 原文：https://daidaij.github.io/p/rust_mod/ · [Markdown](https://daidaij.github.io/p/rust_mod/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 ## 项目结构
 ```txt
 .

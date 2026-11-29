@@ -1,4 +1,13 @@
-# elasticsearch 菜鸟查询手册
+# elasticsearch learing note
+
+> learing query for elasticsearch
+
+- 发布：2024-12-11 · 标签：笔记
+- 原文：https://daidaij.github.io/p/elasticsearch/ · [Markdown](https://daidaij.github.io/p/elasticsearch/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 *********************
 >  正如你所知道的那样，本人由于不擅长elk 组件，出于学习的目的对用途更加广泛的 elasticsearch 这个核心技术栈的检索api 做了初步的了解和学习
 

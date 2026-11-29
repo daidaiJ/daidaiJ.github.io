@@ -1,5 +1,13 @@
 # 2native-ssh-mcp 复盘：一条边界和几个模块设计
-------
+
+> 2native-ssh-mcp 的模块设计复盘：一条“agent 拿不到凭据”的安全边界，加上会话管理、命令安全与输出限制几个模块的取舍。
+
+- 发布：2026-09-12 · 标签：Mcp、Go、Ssh
+- 原文：https://daidaij.github.io/p/2native-ssh-mcp-evolution/ · [Markdown](https://daidaij.github.io/p/2native-ssh-mcp-evolution/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 这个 SSH MCP server 8 月底动手，09-11 发到 42 个 commit，Go 实现，单二进制。所有设计决策围绕同一个问题：模型和远端主机之间，边界画在哪。这篇一半讲边界怎么定的，一半讲三个我觉得做得比较有意思的模块——远端进程收割、后台任务协议、输出处理流水线，都带真实代码。
 
 ## 边界：凭据和信任材料不经过模型

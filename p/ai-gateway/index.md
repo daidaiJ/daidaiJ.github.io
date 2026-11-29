@@ -1,4 +1,12 @@
-# vLLM Semantic Router：不只是路由，是 AI 请求全生命周期治理
+# Semantic_router
+
+> vllm 语义路由解析
+
+- 发布：2026-06-30 · 标签：Golang
+- 原文：https://daidaij.github.io/p/ai-gateway/ · [Markdown](https://daidaij.github.io/p/ai-gateway/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
 
 ## 背景
 

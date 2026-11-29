@@ -1,5 +1,13 @@
 # websearch-mcpserver 工具链：检索之外的三件套
-------
+
+> websearch-mcpserver 的三个辅助工具（smartsearch、cleanfetch、pdf_parser）如何按配置动态注册与生成工具描述，让 agent 只看到它该用的能力。
+
+- 发布：2026-09-12 · 标签：Mcp、搜索引擎、Go
+- 原文：https://daidaij.github.io/p/websearch-mcpserver-toolchain/ · [Markdown](https://daidaij.github.io/p/websearch-mcpserver-toolchain/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 上一篇写了聚合的四次重做（smartsearch 那条线）。这篇写剩下三个工具——academicsearch、cleanfetch、pdf_parser——和兜着它们的支撑件。单独一个 smartsearch 只解决"搜到"，agent 实际要的是闭环：搜到 → 打开 → 读进去，缺哪环都得自己手搓。
 
 ## 四个工具怎么分工

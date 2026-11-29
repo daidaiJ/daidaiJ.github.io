@@ -1,4 +1,13 @@
-# cpp 内存序
+# Memory_fence
+
+> cpp 内存序和内存屏障
+
+- 发布：2025-07-06 · 标签：Cpp、Go
+- 原文：https://daidaij.github.io/p/memory_order/ · [Markdown](https://daidaij.github.io/p/memory_order/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > cpp 的内存序在以往开发的经历中很少有相关的需求，因此也一直没去学，近期在交流群里面谈到这方面技术后，对相关的知识做一个串联，整理成此篇笔记；
 ## 内存屏障
 

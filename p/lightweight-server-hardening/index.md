@@ -1,5 +1,11 @@
 # 轻量服务器加固实践：五层防线与零新增组件
-------
+
+- 发布：2026-10-25 · 标签：Linux、Ssh、安全、性能优化
+- 原文：https://daidaij.github.io/p/lightweight-server-hardening/ · [Markdown](https://daidaij.github.io/p/lightweight-server-hardening/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 一台 2C2G 的腾讯云 Debian 13，公网开着 22 端口，定位是"只部署不构建"。两轮加固做下来，新增软件包数量是零，全部改动落在配置层和系统能力上。这篇记录完整的加固清单、几个选型判断，以及两处翻车。
 
 ![轻量服务器的五层防线](/images/hardening-practice/hero-layers.png)

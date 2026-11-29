@@ -1,5 +1,13 @@
 # OpenSandbox 源码走读（四）：出口网络——NetworkPolicy、Egress Sidecar 与池化出口
-------
+
+> OpenSandbox 源码走读（四）：出口网络怎么用 NetworkPolicy 与 egress sidecar 实现，以及池化出口的复用逻辑。
+
+- 发布：2026-09-06 · 标签：OpenSandbox、K8s、Sandbox、Ai-Agent
+- 原文：https://daidaij.github.io/p/opensandbox-4-egress/ · [Markdown](https://daidaij.github.io/p/opensandbox-4-egress/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 沙箱平台最尴尬的问题之一：用户在沙箱里跑的代码是不可信的，但它偏偏需要出网——调 LLM API、拉 GitHub、装 pip 包。这一篇讲 OpenSandbox 怎么管住这条出口：先拆 egress sidecar 的内部实现，再对比 K8s 原生 NetworkPolicy 为什么不行，最后是我结合自己 Higress 背景想聊的池化出口 + 网关分层方案。
 
 ## egress sidecar：共享 netns 的透明拦截器

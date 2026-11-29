@@ -1,5 +1,13 @@
 # AI 编程助手的上下文压缩：only-cc-lite 设计与 98 个真实会话的压测分析
 
+> 从 Headroom 提取的零 ML 依赖上下文压缩库，通过增量压缩和前缀缓存保护，在真实编程助手会话中验证压缩收益
+
+- 发布：2026-06-07 · 标签：Ai、Context-Enginer
+- 原文：https://daidaij.github.io/p/only-cc-lite-context-compression/ · [Markdown](https://daidaij.github.io/p/only-cc-lite-context-compression/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 ## 为什么需要上下文压缩
 
 AI 编程助手（Claude Code、Qwen Code、Cursor 等）的工作模式是**累积式**的：每次用户发一条消息，客户端会把从会话开始到当前的所有消息一起发送给 LLM API。

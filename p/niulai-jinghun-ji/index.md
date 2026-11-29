@@ -1,5 +1,11 @@
 # 牛来惊魂记
-------
+
+- 发布：2026-10-09 · 标签：Ai-Agent、Agent、Llm、观测
+- 原文：https://daidaij.github.io/p/niulai-jinghun-ji/ · [Markdown](https://daidaij.github.io/p/niulai-jinghun-ji/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 一个 fast 档模型在长会话里连续报出"工具层在捏造结果"，前后持续十几分钟，还写了份带证据链的事故说明。最后定性是模型侧幻觉。这篇记复盘的顺序、三条能机械检查的不变量，以及这类自述叙事给 harness 留下的几个坑。
 
 ## 结论

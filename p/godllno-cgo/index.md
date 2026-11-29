@@ -1,5 +1,13 @@
-# golang 调用dll 实践
------
+# 纯go 调用dll 实现一些动态装载
+
+> use dll with go ,not cgo
+
+- 发布：2025-09-29 · 标签：Golang
+- 原文：https://daidaij.github.io/p/godllno-cgo/ · [Markdown](https://daidaij.github.io/p/godllno-cgo/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 众所周知，go 支持通过cgo 方式直接嵌入c/cpp 代码，但是有时候涉及到ffi 的部分仅仅是一小部分的业务功能，没有必要开混编。  
 
 这里记录下近期发掘到的一种通过封装的dll 来动态调用c库的方法。个人觉得这种方式提升了灵活性，有利于实现部分功能的热更新，对于目前ai 应用的混编部署也是一种简约的模式，函数调用优于网络调用。

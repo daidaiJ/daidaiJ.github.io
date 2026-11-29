@@ -1,5 +1,13 @@
 # 给 MCP 服务器做减法（一）：实测判负的工具与裁剪依据
-------
+
+> 给 MCP 服务器做减法（一）：以客户端身份实测 cbm 全部工具的真实载荷，列出实测判负的五个工具与裁剪依据。
+
+- 发布：2026-09-06 · 标签：Mcp、Codegraph、Cli、工具链
+- 原文：https://daidaij.github.io/p/cbm-toolset-pruning/ · [Markdown](https://daidaij.github.io/p/cbm-toolset-pruning/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 我深度用了两周 codebase-memory-mcp（下称 cbm），一个把代码库索引成知识图谱的 MCP 服务器，15 个工具。结论是：15 个里只有 3 个场景真正立住了，其余全部判负——要么被 codegraph 同类工具碾压，要么 CLI 里一行命令就有等价物，不值得在每轮对话里交定义层税。这篇记录判负的证据和方法，不记录情绪。
 
 ## 先算账：15 个工具的定义层税单

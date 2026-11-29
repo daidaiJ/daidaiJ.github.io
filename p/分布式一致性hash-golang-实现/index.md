@@ -1,8 +1,10 @@
-# 分布式一致性哈希 Golang 实现
+# 分布式一致性hash golang 实现
 
+- 发布：2024-12-02 · 标签：Golang、分布式
+- 原文：https://daidaij.github.io/p/%E5%88%86%E5%B8%83%E5%BC%8F%E4%B8%80%E8%87%B4%E6%80%A7hash-golang-%E5%AE%9E%E7%8E%B0/ · [Markdown](https://daidaij.github.io/p/%E5%88%86%E5%B8%83%E5%BC%8F%E4%B8%80%E8%87%B4%E6%80%A7hash-golang-%E5%AE%9E%E7%8E%B0/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
 
-
-
+---
 
 ## 哈希环定义
 

@@ -1,4 +1,13 @@
-# Wails 构建桌面程序实操
+# 使用wails 构建桌面程序实操
+
+> 使用wails 的经验
+
+- 发布：2024-12-12 · 标签：Golang
+- 原文：https://daidaij.github.io/p/wails-build/ · [Markdown](https://daidaij.github.io/p/wails-build/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 ***********
 > Wails 是一个用于构建桌面应用程序的 Go 框架。官网如下 [wails](https://wails.io/)
 

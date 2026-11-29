@@ -1,4 +1,12 @@
-# redis Lua 实用脚本
+# Luascript
+
+> 一段 Redis Lua 原子计数脚本的笔记：键不存在时初始化、存在时自增，避免并发读改写竞态。
+
+- 发布：2024-12-05 · 标签：Golang
+- 原文：https://daidaij.github.io/p/luascript/ · [Markdown](https://daidaij.github.io/p/luascript/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
 
 ## 计数器
 ```lua

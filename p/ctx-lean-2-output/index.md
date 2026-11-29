@@ -1,5 +1,13 @@
 # 上下文减法（二）：输出侧的四种省法
-------
+
+> 上下文减法第二篇：盘点四类从输出侧省 token 的 skill 方案，并提醒它们的数字全部是项目自报，只能按方向性参考。
+
+- 发布：2026-09-12 · 标签：Agent、Skill、Token优化
+- 原文：https://daidaij.github.io/p/ctx-lean-2-output/ · [Markdown](https://daidaij.github.io/p/ctx-lean-2-output/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 上一篇压缩的是"模型读进来的"，这篇是反方向：模型吐出去的。输出侧手段的原理都是改模型的行为方式，不用动基础设施，装个 skill 或 output style 就生效——门槛低，最近在 trending 上扎堆（ponytail、i-have-adhd 都在周榜上）。我把手头四种按目标分开记，它们的差别比相似处重要。
 
 先交代一个共同背景：这类 skill 的数字全部是项目自报，没有独立基准。它们能冲上 trending 靠的是 README 表格和社交媒体传播，传播链上没有验算环节——上一篇里 rtk 被 JetBrains 复测出反向数据的先例在这边同样适用。下文所有百分比按方向性参考理解，真基准是自己跑一天日常任务看前后账单。

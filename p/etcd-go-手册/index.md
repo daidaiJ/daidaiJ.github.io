@@ -1,4 +1,12 @@
-# ETCD 手册
+# etcd go 手册
+
+> 备忘录
+
+- 发布：2024-12-02 · 标签：Golang
+- 原文：https://daidaij.github.io/p/etcd-go-%E6%89%8B%E5%86%8C/ · [Markdown](https://daidaij.github.io/p/etcd-go-%E6%89%8B%E5%86%8C/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
 
 ## KV 操作 
 

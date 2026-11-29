@@ -1,4 +1,13 @@
-# 一个restful http client 实现
+# 简单的restful http client 包实现
+
+> a simple restful go http client package which is easy to use
+
+- 发布：2025-04-03 · 标签：Golang
+- 原文：https://daidaij.github.io/p/go/ · [Markdown](https://daidaij.github.io/p/go/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 主要是基于日常开发中遇到的常见http 请求需求，做了简单的封装，不做过度设计, 特点是：
 > - 链式调用
 > - 响应处理

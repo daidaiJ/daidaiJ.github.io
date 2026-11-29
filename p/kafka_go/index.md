@@ -1,4 +1,13 @@
 # Kafka_go
+
+> Kafka 的 docker-compose 部署笔记：数据目录权限、broker 配置与 Go 客户端连调要点。
+
+- 发布：2024-12-27 · 标签：Golang
+- 原文：https://daidaij.github.io/p/kafka_go/ · [Markdown](https://daidaij.github.io/p/kafka_go/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 主要是记录下 sarama 库的部署和使用，异步生产者的实现注意
 ## docker compose 部署
 首先 注意下 kafka 数据包所有者

@@ -1,5 +1,13 @@
-# 双向认证
------
+# Gmtls
+
+> 一个使用国密双向认证的demo 示例
+
+- 发布：2025-07-03 · 标签：Golang
+- 原文：https://daidaij.github.io/p/gmtls/ · [Markdown](https://daidaij.github.io/p/gmtls/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 最近的一个项目合规要求使用国密算法实现双向认证，这里就将国密和常见的X509 RSA 的双向认证的实现都分享一下
 
 ## RSA 双向认证

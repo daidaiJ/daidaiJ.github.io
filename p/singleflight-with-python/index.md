@@ -1,4 +1,13 @@
-# 使用Python 实现的分布式Singleflight
+# 使用python 实现一个分布式Singleflight
+
+> 未上线的优化策略
+
+- 发布：2025-10-24 · 标签：Python
+- 原文：https://daidaij.github.io/p/singleflight-with-python/ · [Markdown](https://daidaij.github.io/p/singleflight-with-python/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 在golang 项目中Singleflight 是个常见的优化工具，但是在python 中好像没有标准库模块，用第三方的引入依赖也挺讨厌的，越来越重的依赖，所以这里仿照go 的机制，做了两个工具类，适合在fastapi 框架中使用，需要有redis 组件
 
 

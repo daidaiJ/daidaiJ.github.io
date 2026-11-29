@@ -1,5 +1,13 @@
-# pydantic v2 的json 兼容性问题
+# pydantic V2 迁移遇到的json 类型兼容问题
+
+> 记录三种json 转换方案
+
+- 发布：2025-10-17 · 标签：Python
+- 原文：https://daidaij.github.io/p/%E4%B8%80%E5%A6%82%E6%97%A2%E5%BE%80/ · [Markdown](https://daidaij.github.io/p/%E4%B8%80%E5%A6%82%E6%97%A2%E5%BE%80/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
 ---
+
 > 背景介绍： 项目里面有很多v1 时代的写法，例如：`envs: List[EnvModel] = Field([], sa_column=Column(JSON), description="环境变量列表")`, 在v1 时代pydantic 会自动帮你做泛型转换
 在 Pydantic v1 中，可能通过隐式逻辑将 List[T] 与 JSON 类型关联，但 v2 移除了这种隐式关联，导致直接使用 sa_column=Column(JSON) 时，SQLAlchemy 无法将 List[EnvModel] 与 JSON 类型正确绑定，从而会引发报错` <class 'list'> has no matching SQLAlchemy type`。本质原因是SQLAlchemy 对字段类型的推断依赖于明确的 Python 类型与数据库类型的映射（如 str → VARCHAR，int → INTEGER）。但对于泛型容器类型（如 List[EnvModel]），SQLAlchemy 本身无法直接识别为某个数据库类型（如 JSON），必须显式指定类型（如 Column(JSON)）。  
 

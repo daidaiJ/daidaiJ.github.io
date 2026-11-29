@@ -1,4 +1,13 @@
-# gpu 测试脚本
+# Gpu test python script
+
+> 记录一个 GPU 压测用的 Python 脚本：argparse 参数化、耗时统计与结果输出的写法。
+
+- 发布：2025-12-15 · 标签：Python
+- 原文：https://daidaij.github.io/p/gpu-test-python-script/ · [Markdown](https://daidaij.github.io/p/gpu-test-python-script/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 因为项目背景需求，经常测试k8s pod 或者job 监控的gpu 显存，使用率相关指标，下面是一个工具脚本
 
 ## 脚本内容

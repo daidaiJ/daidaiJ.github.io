@@ -1,5 +1,13 @@
-# 记一次helm 部署重构实践
------
+# 记一次helm部署重构实践
+
+> 以及helm 部署重构的实践笔记
+
+- 发布：2025-04-10 · 标签：Helm、Cd、实践笔记
+- 原文：https://daidaij.github.io/p/helm_practice/ · [Markdown](https://daidaij.github.io/p/helm_practice/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 背景: 项目上会通过一个自研的部署管理平台来向设备上推送服务部署，随着时间和合作项目的增多，我负责业务的服务也多起来了，为了简化项目管理，将同业务的项目的部署整合的需求被发下来了：
 > 1. 需要支持多项目组合，通过values.yaml 来选择不同的项目部署方案
 > 2. 要兼容现有部署平台，避免额外的修改

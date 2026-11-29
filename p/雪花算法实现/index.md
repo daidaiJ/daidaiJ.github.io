@@ -1,5 +1,11 @@
 # 雪花算法实现
 
+- 发布：2024-12-02 · 标签：Golang
+- 原文：https://daidaij.github.io/p/%E9%9B%AA%E8%8A%B1%E7%AE%97%E6%B3%95%E5%AE%9E%E7%8E%B0/ · [Markdown](https://daidaij.github.io/p/%E9%9B%AA%E8%8A%B1%E7%AE%97%E6%B3%95%E5%AE%9E%E7%8E%B0/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 ## 雪花算法
 0     - 0000000000 0000000000 0000000000 0000000000 0 - 0000000000 - 000000000000
 

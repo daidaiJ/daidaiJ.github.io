@@ -1,5 +1,13 @@
 # 给 MCP 服务器做减法（二）：从 MCP 退到 CLI 的 fail-loud 改造
-------
+
+> 给 MCP 服务器做减法（二）：把 cbm 从 stdio MCP 退回 CLI 的 fail-loud 改造，daemon 架构下如何消灭静默失败。
+
+- 发布：2026-09-06 · 标签：Mcp、Codegraph、Cli、工具链
+- 原文：https://daidaij.github.io/p/cbm-mcp-to-cli/ · [Markdown](https://daidaij.github.io/p/cbm-mcp-to-cli/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 上一篇讲的是 token 账——cbm 和 codegraph 两件套的定义层税有 ~8,600 tokens/会话。这一篇讲更彻底的一刀：把 cbm（codebase-memory-mcp）整个从 MCP 进程形态退到 CLI 形态，以及退的过程中撞出来的 fail-loud 教训。数据都是本机实测（Windows 11，cbm v0.10.8，codegraph v1.6.0）。
 
 ## MCP 形态的固定成本：不只是 token

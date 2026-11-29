@@ -1,5 +1,12 @@
-# AI 编程工具 Token 计划横评
-------
+# AI编程工具TokenPlan横评
+
+> token-plan 成本横评
+
+- 发布：2026-05-26 · 标签：Ai、Deepseek、Token、成本优化
+- 原文：https://daidaij.github.io/p/cost_plan/ · [Markdown](https://daidaij.github.io/p/cost_plan/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
 
 > 用同一份月度用量，算算 DeepSeek V4 Pro API 直调、opencode Go、Mimo Token Plan 这三种方案到底差多少钱。
 

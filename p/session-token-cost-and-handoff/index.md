@@ -1,5 +1,11 @@
 # 从调用次数到 token 账单：会话成本实测与长程任务的跨会话接力
-------
+
+- 发布：2026-10-10 · 标签：Ai-Agent、Token优化、成本优化、Skill
+- 原文：https://daidaij.github.io/p/session-token-cost-and-handoff/ · [Markdown](https://daidaij.github.io/p/session-token-cost-and-handoff/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 这篇是对我自己 agent 会话账本的一次完整测算：133 个会话目录、65 个主会话落账本、合计 9,623 次模型调用、175.0M 计费等价 token。前半段是成本结构——单次调用多少钱、为什么累计成本对调用次数是平方的、压缩把曲线压到哪、换会话要交多少入场费；后半段是我为长程任务写的 handoff skill，以及接力链在同一个口径下的实测数字。所有数字都能从本机 `~/.grok` 下的账本复现，全文不带价目表、不用金额。
 
 ## 账本在哪，怎么算

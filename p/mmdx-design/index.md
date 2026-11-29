@@ -1,5 +1,13 @@
 # mmdx：给 AI agent 用的 Mermaid 渲染器怎么设计
-------
+
+> 给 AI agent 设计的 Mermaid 渲染器 mmdx：如何在“LLM 写得出语法”和“交得出图”之间补上校验、渲染与降级链路。
+
+- 发布：2026-09-06 · 标签：Mmdx、Mermaid、Typescript、Agent
+- 原文：https://daidaij.github.io/p/mmdx-design/ · [Markdown](https://daidaij.github.io/p/mmdx-design/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > 上一篇《Mermaid 主题定制暗坑大全》把 mermaid 主题系统里的坑挨个盘了一遍，这篇讲我把那些教训固化成的东西：mmdx，一个给 AI agent 用的 Mermaid → SVG/PNG 导出 CLI。重点写它的主题系统组织和全覆盖颜色检测——后者是我认为这个项目里最值钱的设计。
 
 ## 痛点：agent 写得动 mermaid，交不出图

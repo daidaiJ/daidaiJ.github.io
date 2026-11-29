@@ -1,5 +1,11 @@
 # 记一次 Rust CI 缓存排查
-------
+
+- 发布：2026-09-16 · 标签：Rust、Ci、Github-Actions
+- 原文：https://daidaij.github.io/p/rust-ci-cache/ · [Markdown](https://daidaij.github.io/p/rust-ci-cache/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > fork 的 grok-build-proxy 打 v1.0.27 tag，Windows release 跑了 57 分钟，Linux 同一次只要 9 分钟。日志里 rust-cache 显示命中，中途换上的 sccache 也"正常工作"，最后扫出来 5229 条缓存碎片把 10 GB 配额挤爆了。这篇把整条排查链路记下来：两次误判、实测数字、最后的方案。
 
 ## 背景

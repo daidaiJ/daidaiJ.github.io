@@ -1,4 +1,13 @@
-#  Turn 服务
+# Webrtc_go Turn 服务器相关
+
+> 主要是介绍Pion Turn 库的使用方法
+
+- 发布：2024-12-27 · 标签：Golang、Webrtc
+- 原文：https://daidaij.github.io/p/turn_go/ · [Markdown](https://daidaij.github.io/p/turn_go/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 在常用的 Webrtc 教程中通常会为ICE 引入Stun 或者Turn 服务，一般可以用谷歌或者Cloudflare 提供的 stun 服务，也有用开源项目自行搭建的，这里主要是介绍Pion Turn 库的使用方法。
 ## Credentials 长期凭证
 

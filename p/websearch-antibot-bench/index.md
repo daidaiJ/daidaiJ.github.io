@@ -1,5 +1,13 @@
 # 过机器人检测对照实测：脚本与测试方案
-------
+
+> 对 nodriver、patchright 等方案过机器人检测的对照实测：固定出口与判定标准后，给出可信的通过率排名和各自的失效场景。
+
+- 发布：2026-09-12 · 标签：反爬、Python、测试
+- 原文：https://daidaij.github.io/p/websearch-antibot-bench/ · [Markdown](https://daidaij.github.io/p/websearch-antibot-bench/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
+
 > agent 的搜索和抓取路径迟早撞盾：Cloudflare、雷池、DataDome、百度 wappass。网上一搜全是"某隐身浏览器无敌"的传说，但没人给得出可复现的对照数据。这篇记录我在 websearch-mcpserver 里搭的一套实测：脚本怎么组织、判定怎么下、哪些坑会让你得出错误结论。实测日期 2026-09-12，结论绑定当天的出口（家宽直连 + HK 代理），挑战站策略会变，方法比数字保值。
 
 ## 要回答的问题

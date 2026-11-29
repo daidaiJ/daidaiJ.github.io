@@ -1,4 +1,12 @@
-# sse gin 的花式推送
+# sse
+
+> 一个gin 使用服务端推送的笔记
+
+- 发布：2025-04-18 · 标签：Golang
+- 原文：https://daidaij.github.io/p/sse/ · [Markdown](https://daidaij.github.io/p/sse/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
 
 > 众所周知ai llm 这些东西让SSE 这个技术传遍"石河子"东西南北
 

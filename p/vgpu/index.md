@@ -1,4 +1,12 @@
-# HAMI vGPU Monitor 原理解析笔记
+# HAMI vgpu monitor 解析：（一）
+
+> HAMI vgpu原理解析笔记
+
+- 发布：2026-01-08 · 标签：解析
+- 原文：https://daidaij.github.io/p/vgpu/ · [Markdown](https://daidaij.github.io/p/vgpu/index.md)
+- 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
+
+---
 
 > hami 目前是一个很火的云原生基金会的开源项目，最早是第四范式推出的，通过动态库劫持来实现显存和核心切分  
  
