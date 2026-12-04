@@ -179,7 +179,7 @@
 </span></span><span class=line><span class=cl>[ ] NetworkPolicy 配了吗（task 下发是裸 HTTP）
 </span></span><span class=line><span class=cl>[ ] server 自建指标了吗（自监控约等于零）
 </span></span><span class=line><span class=cl>[ ] 长期运行的 server 有 httpx 连接池监控吗
-</span></span></code></pre></td></tr></table></div></div><blockquote><p>五篇走读到这收官。从 controller 的 reconcile 闭环、lease 生命周期与续约、池化的模板/注入/S3 会话同步、出口网络的策略与池化出口，最后落到这篇的坑清单——我对 OpenSandbox 的整体判断没变过：架构思路（池化 + 内存态调度 + 注解契约）足够轻快，但工程完备度和它宣传的生产可用之间还有明显距离，规模化路径上的每一个坑几乎都指向同一个根源：内存态 + 无事件机制 + 无界结构。用它，就得按它的真实边界来设计，而不是按文档承诺来设计。</p></blockquote></section><footer class="article-meta article-footer"><section class=article-tags><a href=/tags/opensandbox/>OpenSandbox</a>
+</span></span></code></pre></td></tr></table></div></div><blockquote><p>五篇走读到这收官。从 controller 的 reconcile 闭环、lease 生命周期与续约、池化的模板/注入/S3 会话同步、出口网络的策略与池化出口，最后落到这篇的坑清单——我对 OpenSandbox 的整体判断没变过：架构思路（池化 + 内存态调度 + 注解契约）足够轻快，但工程完备度和它宣传的生产可用之间还有明显距离，规模化路径上的每一个坑几乎都指向同一个根源：内存态 + 无事件机制 + 无界结构。用它，就得按它的真实边界来设计，而不是按文档承诺来设计。</p></blockquote></section><footer class="article-meta article-footer"><section class=article-tags><a href=/tags/opensandbox/>Opensandbox</a>
 <a href=/tags/k8s/>K8s</a>
 <a href=/tags/sandbox/>Sandbox</a>
 <a href=/tags/ai-agent/>Ai-Agent</a></section><section class="article-copyright inline-meta"><svg class="icon icon-tabler icon-tabler-copyright" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z"/><circle cx="12" cy="12" r="9"/><path d="M14.5 9a3.5 4 0 100 6"/></svg>

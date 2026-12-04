@@ -2,7 +2,7 @@
 
 > 复盘 OpenSandbox Pool 压测中的“自噬”现象：销毁量畸高、供给与回收并存、池冻结的定位过程和最终结论。
 
-- 发布：2026-09-12 · 标签：Kubernetes、OpenSandbox、压测排障
+- 发布：2026-09-12 · 标签：Kubernetes、Opensandbox、压测排障
 - 原文：https://daidaij.github.io/p/opensandbox-pool-churn/ · [Markdown](https://daidaij.github.io/p/opensandbox-pool-churn/index.md)
 - 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
 

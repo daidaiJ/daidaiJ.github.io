@@ -2,7 +2,7 @@
 
 > OpenSandbox 源码走读（三）：池化设计如何把秒级起步的建箱压到毫秒级——Template 更新、分配注入与 S3 会话同步。
 
-- 发布：2026-09-06 · 标签：OpenSandbox、K8s、Sandbox、Ai-Agent
+- 发布：2026-09-06 · 标签：Opensandbox、K8s、Sandbox、Ai-Agent
 - 原文：https://daidaij.github.io/p/opensandbox-3-pool/ · [Markdown](https://daidaij.github.io/p/opensandbox-3-pool/index.md)
 - 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
 

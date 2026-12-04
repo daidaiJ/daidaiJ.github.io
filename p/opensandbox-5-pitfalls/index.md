@@ -2,7 +2,7 @@
 
 > OpenSandbox 源码走读收官篇：3s 轮询、execd 限制等踩坑点的源码定位，以及一份使用风险清单。
 
-- 发布：2026-09-06 · 标签：OpenSandbox、K8s、Sandbox、Ai-Agent
+- 发布：2026-09-06 · 标签：Opensandbox、K8s、Sandbox、Ai-Agent
 - 原文：https://daidaij.github.io/p/opensandbox-5-pitfalls/ · [Markdown](https://daidaij.github.io/p/opensandbox-5-pitfalls/index.md)
 - 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
 

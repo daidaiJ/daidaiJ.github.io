@@ -2,13 +2,13 @@
 &lt;/h2&gt;
 &lt;hr&gt;
 &lt;blockquote&gt;
-&lt;p&gt;监控面板显示重传率 2.3%、每分钟几百次超时，本机却看不到任何丢包。最后一层层拆下来，发现是两个独立问题叠在一起：跨境路径丢包，以及 BBR 在低延迟路径上把 5Mbps 的云带宽上限冲爆。这篇记录排查顺序、几个容易误判的计数器，以及最后的限速和选路方案。&lt;/p&gt;
+&lt;p&gt;监控服务日报显示TCP重传率 2.3%、每分钟几百次超时，本机却看不到任何丢包。最后拆解下来，发现是多个问题叠在一起：1.路径丢包，以及2. BBR 在低延迟路径上把 5Mbps 的云带宽上限冲爆。这篇记录排查顺序、几个容易误判的计数器，以及最后的限速和选路方案。&lt;/p&gt;
 &lt;/blockquote&gt;
-&lt;h2 id="先把指标对齐"&gt;先把指标对齐
+&lt;h2 id="指标对齐"&gt;指标对齐
 &lt;/h2&gt;
 &lt;hr&gt;
-&lt;p&gt;&lt;code&gt;netstat -s&lt;/code&gt; 的累计值最容易骗人。机器跑了一周多，累计重传 3.4%，但最近 5 分钟只有 0.49%；面板上的 2.3% 和 300 次/分钟，得先确认是哪个计数器、什么窗口。&lt;/p&gt;
-&lt;p&gt;我习惯先抓两组增量：&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;netstat -s&lt;/code&gt; 的累计值容易产生误导。机器跑了一周多，累计重传 3.4%，但最近 5 分钟只有 0.49%；面板上的 2.3% 和 300 次/分钟，先确认是哪个计数器、什么窗口。&lt;/p&gt;
+&lt;p&gt;先用脚本抓两组数据快照：&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
 &lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
 &lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
@@ -25,7 +25,7 @@
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; &lt;span class="p"&gt;|&lt;/span&gt; grep -E &lt;span class="s1"&gt;&amp;#39;TcpOutSegs|TcpRetransSegs|TCPTimeouts|TCPFastRetrans|TCPLostRetransmit|TCPLossProbes&amp;#39;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
 &lt;/div&gt;
-&lt;/div&gt;&lt;p&gt;几个计数器要分开看：&lt;/p&gt;
+&lt;/div&gt;&lt;p&gt;分开看几个计数器：&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;code&gt;TcpRetransSegs / TcpOutSegs&lt;/code&gt;：按段的重传率，适合和监控面板对齐。&lt;/li&gt;
 &lt;li&gt;&lt;code&gt;TCPTimeouts&lt;/code&gt;：RTO 超时，和 &lt;code&gt;TCPFastRetrans&lt;/code&gt; 不是一回事；快速重传多、RTO 少，说明路径有丢包但 SACK/dup ACK 还能救。&lt;/li&gt;
@@ -35,7 +35,7 @@
 &lt;blockquote&gt;
 &lt;p&gt;这台机器上，按段是 0.49%，按活跃连接的字节算是 2.5%。面板如果读的是后者，和 2.3% 就对上了。指标没对齐之前，调参没有意义。&lt;/p&gt;
 &lt;/blockquote&gt;
-&lt;h2 id="本机协议栈先排除"&gt;本机协议栈先排除
+&lt;h2 id="排除本机协议栈"&gt;排除本机协议栈
 &lt;/h2&gt;
 &lt;hr&gt;
 &lt;p&gt;重传是端到端结果，但先要证明本机没在丢包。按顺序看四个地方：&lt;/p&gt;
@@ -285,7 +285,6 @@
 &lt;li&gt;&lt;strong&gt;BBR 在 policed link 上要配 shaper&lt;/strong&gt;：&lt;code&gt;fq maxrate&lt;/code&gt; 比换 cubic 更直接；限速值留 3–5% 余量。&lt;/li&gt;
 &lt;li&gt;&lt;strong&gt;DNS 缓存和 DNS 选路是两件事&lt;/strong&gt;：缓存解决解析延迟，选路解决“连到哪个边缘”。&lt;/li&gt;
 &lt;li&gt;&lt;strong&gt;持久化和回滚&lt;/strong&gt;：tc 用 systemd oneshot，resolv.conf 用 head 文件，改之前留备份。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;脱敏&lt;/strong&gt;：文章、日志、截图里不要出现真实 IP、上游供应商和个人信息；用占位符和相对描述。&lt;/li&gt;
 &lt;/ol&gt;
 &lt;blockquote&gt;
 &lt;p&gt;重传率高的时候，先问“丢包发生在哪一层”，再问“该调哪个参数”。本机协议栈、跨境路径、云带宽 policer、DNS 边缘，四层里任何一层都能把重传打上去；参数只占其中一层。&lt;/p&gt;
