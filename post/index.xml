@@ -1,4 +1,295 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>文章 on 潘达窝</title><link>https://daidaij.github.io/post/</link><description>文章 的订阅 — 潘达窝</description><generator>Hugo -- gohugo.io</generator><language>zh</language><copyright>pandazhangs</copyright><lastBuildDate>Sun, 01 Nov 2026 13:11:15 +0800</lastBuildDate><atom:link href="https://daidaij.github.io/post/index.xml" rel="self" type="application/rss+xml"/><item><title>自用 LLM 网关的加固与观测：从威胁模型到日报</title><link>https://daidaij.github.io/p/llm-gateway-hardening-observability/</link><pubDate>Sun, 01 Nov 2026 13:11:15 +0800</pubDate><guid>https://daidaij.github.io/p/llm-gateway-hardening-observability/</guid><description>&lt;h2 id="自用-llm-网关的加固与观测从威胁模型到日报"&gt;自用 LLM 网关的加固与观测：从威胁模型到日报
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>文章 on 潘达窝</title><link>https://daidaij.github.io/post/</link><description>文章 的订阅 — 潘达窝</description><generator>Hugo -- gohugo.io</generator><language>zh</language><copyright>pandazhangs</copyright><lastBuildDate>Fri, 04 Dec 2026 21:53:05 +0800</lastBuildDate><atom:link href="https://daidaij.github.io/post/index.xml" rel="self" type="application/rss+xml"/><item><title>TCP 重传率排查实践：从内核计数器到出口限速</title><link>https://daidaij.github.io/p/tcp-retrans-tuning-practice/</link><pubDate>Fri, 04 Dec 2026 21:53:05 +0800</pubDate><guid>https://daidaij.github.io/p/tcp-retrans-tuning-practice/</guid><description>&lt;h2 id="tcp-重传率排查实践从内核计数器到出口限速"&gt;TCP 重传率排查实践：从内核计数器到出口限速
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;blockquote&gt;
+&lt;p&gt;监控面板显示重传率 2.3%、每分钟几百次超时，本机却看不到任何丢包。最后一层层拆下来，发现是两个独立问题叠在一起：跨境路径丢包，以及 BBR 在低延迟路径上把 5Mbps 的云带宽上限冲爆。这篇记录排查顺序、几个容易误判的计数器，以及最后的限速和选路方案。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="先把指标对齐"&gt;先把指标对齐
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;&lt;code&gt;netstat -s&lt;/code&gt; 的累计值最容易骗人。机器跑了一周多，累计重传 3.4%，但最近 5 分钟只有 0.49%；面板上的 2.3% 和 300 次/分钟，得先确认是哪个计数器、什么窗口。&lt;/p&gt;
+&lt;p&gt;我习惯先抓两组增量：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;span class="lnt"&gt;3
+&lt;/span&gt;&lt;span class="lnt"&gt;4
+&lt;/span&gt;&lt;span class="lnt"&gt;5
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;nstat -az &amp;gt; /tmp/n1
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;sleep &lt;span class="m"&gt;60&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;nstat -az &amp;gt; /tmp/n2
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;awk &lt;span class="s1"&gt;&amp;#39;NR==FNR{a[$1]=$2;next} ($1 in a){d=$2-a[$1]; if(d) printf &amp;#34;%-38s %d\n&amp;#34;,$1,d}&amp;#39;&lt;/span&gt; /tmp/n1 /tmp/n2 &lt;span class="se"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; &lt;span class="p"&gt;|&lt;/span&gt; grep -E &lt;span class="s1"&gt;&amp;#39;TcpOutSegs|TcpRetransSegs|TCPTimeouts|TCPFastRetrans|TCPLostRetransmit|TCPLossProbes&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;几个计数器要分开看：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;TcpRetransSegs / TcpOutSegs&lt;/code&gt;：按段的重传率，适合和监控面板对齐。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;TCPTimeouts&lt;/code&gt;：RTO 超时，和 &lt;code&gt;TCPFastRetrans&lt;/code&gt; 不是一回事；快速重传多、RTO 少，说明路径有丢包但 SACK/dup ACK 还能救。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;TCPLostRetransmit&lt;/code&gt;：重传包本身又丢了，通常意味着路径持续丢包，或者发送速率超过某个硬上限。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;ss -tin&lt;/code&gt; 里的 &lt;code&gt;bytes_retrans / bytes_acked&lt;/code&gt;：按字节的视角，和按段的比例可能差很多。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;blockquote&gt;
+&lt;p&gt;这台机器上，按段是 0.49%，按活跃连接的字节算是 2.5%。面板如果读的是后者，和 2.3% 就对上了。指标没对齐之前，调参没有意义。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="本机协议栈先排除"&gt;本机协议栈先排除
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;重传是端到端结果，但先要证明本机没在丢包。按顺序看四个地方：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;span class="lnt"&gt;3
+&lt;/span&gt;&lt;span class="lnt"&gt;4
+&lt;/span&gt;&lt;span class="lnt"&gt;5
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;ss -s
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;ip -s link show
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;tc -s qdisc show dev eth0
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;cat /proc/net/sockstat
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;nstat -az &lt;span class="p"&gt;|&lt;/span&gt; grep -E &lt;span class="s1"&gt;&amp;#39;Prune|Drop|Overflow|Backlog&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;这台机器上：网卡 RX/TX 错误和 dropped 都是 0，qdisc 没有 dropped/overlimits，conntrack 用量很低，&lt;code&gt;PruneCalled&lt;/code&gt;/&lt;code&gt;RcvPruned&lt;/code&gt; 也是 0。BBR + fq 已经开着，SACK、timestamps、window scaling 都是默认开启。&lt;/p&gt;
+&lt;p&gt;本机这一层没有发现可调项。很多时候到这一步就可以停了，但这次不是本机的问题。&lt;/p&gt;
+&lt;h2 id="路径用两种证据交叉"&gt;路径：用两种证据交叉
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;先 ping 两个方向：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;ping -c &lt;span class="m"&gt;50&lt;/span&gt; -i 0.2 -q &lt;span class="s2"&gt;&amp;#34;&lt;/span&gt;&lt;span class="nv"&gt;$DOMESTIC_TARGET&lt;/span&gt;&lt;span class="s2"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;ping -c &lt;span class="m"&gt;50&lt;/span&gt; -i 0.2 -q &lt;span class="s2"&gt;&amp;#34;&lt;/span&gt;&lt;span class="nv"&gt;$OVERSEAS_EDGE&lt;/span&gt;&lt;span class="s2"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;结果是国内目标 0% 丢包、5ms 左右；海外边缘 14–15% 丢包、147ms。再用 &lt;code&gt;ss -tin&lt;/code&gt; 看真正跑流量的 socket：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;ss -tin &lt;span class="p"&gt;|&lt;/span&gt; grep -A1 &lt;span class="s2"&gt;&amp;#34;&lt;/span&gt;&lt;span class="nv"&gt;$UPSTREAM_IP&lt;/span&gt;&lt;span class="s2"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;&lt;code&gt;bytes_retrans&lt;/code&gt; 约 5.6%，&lt;code&gt;rtt&lt;/code&gt; 147ms，&lt;code&gt;minrtt&lt;/code&gt; 也在这个量级。ICMP 和 TCP 两个视角互相印证，方向就定了：丢包发生在跨境路径，不在本机。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;ICMP 可能被限速，单看 ping 会误判。TCP 的 &lt;code&gt;bytes_retrans&lt;/code&gt; 更贴近业务真实体验；两个一起看，基本不会跑偏。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="换边缘dns-缓存解决不了路由"&gt;换边缘：DNS 缓存解决不了路由
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;DNS 返回的是美西边缘。同一个域名，换一个亚太边缘做 &lt;code&gt;curl --resolve&lt;/code&gt;，同样的页面从 1.3–2.1s 降到 0.30–0.36s，TLS 握手从 285–850ms 降到 130ms 左右，50 个 ping 0% 丢包、60ms。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;span class="lnt"&gt;3
+&lt;/span&gt;&lt;span class="lnt"&gt;4
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;curl -o /dev/null -sS &lt;span class="se"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; --resolve &lt;span class="s2"&gt;&amp;#34;&lt;/span&gt;&lt;span class="nv"&gt;$HOST&lt;/span&gt;&lt;span class="s2"&gt;:443:&lt;/span&gt;&lt;span class="nv"&gt;$EDGE_IP&lt;/span&gt;&lt;span class="s2"&gt;&amp;#34;&lt;/span&gt; &lt;span class="se"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; -w &lt;span class="s1"&gt;&amp;#39;connect=%{time_connect} tls=%{time_appconnect} total=%{time_total}\n&amp;#39;&lt;/span&gt; &lt;span class="se"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; &lt;span class="s2"&gt;&amp;#34;https://&lt;/span&gt;&lt;span class="nv"&gt;$HOST&lt;/span&gt;&lt;span class="s2"&gt;/&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;这里有个容易走偏的点：&lt;strong&gt;本地 DNS 缓存不会改变解析结果指向哪个边缘&lt;/strong&gt;。缓存只是把同一个 A 记录存得更久；如果记录本身指向拥堵的美西边缘，缓存越久，错得越久。真正有用的是“选哪个 A 记录”，不是“查得多快”。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;这也是后来上 SmartDNS 的原因：候选池 + 测速 + 缓存，缓存是附带能力，选路才是目的。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="新问题bbr-把-5mbps-上限冲爆"&gt;新问题：BBR 把 5Mbps 上限冲爆
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;切到亚太边缘后，RTT 从 147ms 降到 61ms，但重传反而涨了：3 分钟 1,284/18,465 段，约 7%；按字节 15.6%。&lt;code&gt;ss -tin&lt;/code&gt; 里 BBR 的估算很夸张：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;span class="lnt"&gt;3
+&lt;/span&gt;&lt;span class="lnt"&gt;4
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;bbr:(bw:27~34Mbps, pacing_gain:1.25)
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;pacing_rate 34~56Mbps
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;delivery_rate 1~4Mbps
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;retrans:0/2126
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;路径本身 0% 丢包，云带宽上限是 5Mbps。BBR 把短时突发当成了可用带宽，按 27–34Mbps 排队发送，云侧 policer 只能丢。RTT 越低，BBR 越容易把窗口撑大，这个问题在低延迟路径上反而更明显。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;这是这次最反直觉的一段：换到更好的线路，重传率从 0.5% 涨到 7%。线路变好只解决了“路径丢包”，没有解决“发送速率超过硬上限”。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="出口限速把丢包点搬回本机"&gt;出口限速：把丢包点搬回本机
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;与其让云侧 policer 随机丢，不如在本机先排好队。用 &lt;code&gt;fq&lt;/code&gt; 的 &lt;code&gt;maxrate&lt;/code&gt; 把出口压到 4.8Mbps，给 5Mbps 留 4% 余量：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;span class="lnt"&gt;2
+&lt;/span&gt;&lt;span class="lnt"&gt;3
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;tc qdisc replace dev eth0 root fq &lt;span class="se"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt; maxrate 4800kbit limit &lt;span class="m"&gt;2000&lt;/span&gt; flow_limit &lt;span class="m"&gt;200&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;tc -s qdisc show dev eth0
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;&lt;code&gt;fq&lt;/code&gt; 在这里做的是 pacing，不是硬丢：包按 4.8Mbps 的节奏发，队列满之前不会丢。3 分钟后：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;qdisc &lt;code&gt;dropped 0&lt;/code&gt;、&lt;code&gt;overlimits 0&lt;/code&gt;；&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;TcpRetransSegs&lt;/code&gt; 9/11,694，约 0.077%；&lt;/li&gt;
+&lt;li&gt;BBR 估算回落到 4.6Mbps，&lt;code&gt;delivery_rate&lt;/code&gt; 4.58Mbps，RTT 62–71ms；&lt;/li&gt;
+&lt;li&gt;最近 60 秒 0 重传。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;限速要持久化，&lt;code&gt;tc&lt;/code&gt; 规则重启就没了。用一个 oneshot：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt; 1
+&lt;/span&gt;&lt;span class="lnt"&gt; 2
+&lt;/span&gt;&lt;span class="lnt"&gt; 3
+&lt;/span&gt;&lt;span class="lnt"&gt; 4
+&lt;/span&gt;&lt;span class="lnt"&gt; 5
+&lt;/span&gt;&lt;span class="lnt"&gt; 6
+&lt;/span&gt;&lt;span class="lnt"&gt; 7
+&lt;/span&gt;&lt;span class="lnt"&gt; 8
+&lt;/span&gt;&lt;span class="lnt"&gt; 9
+&lt;/span&gt;&lt;span class="lnt"&gt;10
+&lt;/span&gt;&lt;span class="lnt"&gt;11
+&lt;/span&gt;&lt;span class="lnt"&gt;12
+&lt;/span&gt;&lt;span class="lnt"&gt;13
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-ini" data-lang="ini"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="k"&gt;[Unit]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;Description&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;Shape eth0 egress below the cloud bandwidth cap&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;After&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;network-online.target&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;Wants&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;network-online.target&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;Before&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;llm-gateway.service&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="k"&gt;[Service]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;Type&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;oneshot&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;RemainAfterExit&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;yes&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;ExecStart&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;/usr/sbin/tc qdisc replace dev eth0 root fq maxrate 4800kbit limit 2000 flow_limit 200&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="k"&gt;[Install]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="na"&gt;WantedBy&lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="s"&gt;multi-user.target&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;&lt;code&gt;4800kbit&lt;/code&gt; 是给 5Mbps 上限留余量；如果带宽套餐变了，这个值要一起改。&lt;code&gt;fq&lt;/code&gt; 的 &lt;code&gt;limit/flow_limit&lt;/code&gt; 也别照抄，按 BDP 和并发流数量估一下。&lt;/p&gt;
+&lt;h2 id="dns-动态选路候选池测速缓存"&gt;DNS 动态选路：候选池、测速、缓存
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;固定写一条 hosts 能救急，但 IP 变了要手动改。更稳的做法是把候选边缘交给一个本地 DNS 选择器：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;候选实例：只维护 &lt;code&gt;域名 -&amp;gt; 候选 IP 列表&lt;/code&gt;，不测速；&lt;/li&gt;
+&lt;li&gt;选择器：对候选做 &lt;code&gt;tcp:443&lt;/code&gt; 测速，&lt;code&gt;response-mode fastest-ip&lt;/code&gt; 只返回最快的一个；&lt;/li&gt;
+&lt;li&gt;候选组里同时放公共 DNS 做兜底，候选实例挂了也能解析到原来的边缘。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;配置骨架大概是这样（域名和 IP 用占位符）：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt; 1
+&lt;/span&gt;&lt;span class="lnt"&gt; 2
+&lt;/span&gt;&lt;span class="lnt"&gt; 3
+&lt;/span&gt;&lt;span class="lnt"&gt; 4
+&lt;/span&gt;&lt;span class="lnt"&gt; 5
+&lt;/span&gt;&lt;span class="lnt"&gt; 6
+&lt;/span&gt;&lt;span class="lnt"&gt; 7
+&lt;/span&gt;&lt;span class="lnt"&gt; 8
+&lt;/span&gt;&lt;span class="lnt"&gt; 9
+&lt;/span&gt;&lt;span class="lnt"&gt;10
+&lt;/span&gt;&lt;span class="lnt"&gt;11
+&lt;/span&gt;&lt;span class="lnt"&gt;12
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;# selector
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;bind 127.0.0.1:53
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;cache-size 32768
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;speed-check-mode tcp:443
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;response-mode fastest-ip
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;server 127.0.0.1:5354 -group candidates -exclude-default-group
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;server $PUBLIC_DNS -group candidates
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;nameserver /$UPSTREAM_HOST/candidates
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;# candidates
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;bind 127.0.0.1:5354
+&lt;/span&gt;&lt;/span&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;address /$UPSTREAM_HOST/$APAC_EDGE_IP,$US_EDGE_IP
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;把系统解析指到本地，保留公共 DNS 做 fallback：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;div class="chroma"&gt;
+&lt;table class="lntable"&gt;&lt;tr&gt;&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code&gt;&lt;span class="lnt"&gt;1
+&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;
+&lt;td class="lntd"&gt;
+&lt;pre tabindex="0" class="chroma"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span class="line"&gt;&lt;span class="cl"&gt;&lt;span class="nb"&gt;printf&lt;/span&gt; &lt;span class="s1"&gt;&amp;#39;nameserver 127.0.0.1\n&amp;#39;&lt;/span&gt; &amp;gt; /etc/resolv.conf.head
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/div&gt;
+&lt;/div&gt;&lt;p&gt;验证分两步：正常时 &lt;code&gt;dig&lt;/code&gt; 应该只返回亚太边缘；把候选实例停掉、清缓存，应该能回落到公共 DNS 返回的地址，而不是 SERVFAIL。这个故障演练比看配置文件有用。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;长连接只解析一次。DNS 轮换、TTL 过期，影响的都是新连接；已经在跑的 HTTP/2 连接不会因为解析变了就迁移。所以“动态选路”要配合连接重建策略一起看，不能指望它立刻切换。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id="结果"&gt;结果
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;阶段&lt;/th&gt;
+&lt;th style="text-align: right"&gt;重传（按段）&lt;/th&gt;
+&lt;th style="text-align: right"&gt;RTT&lt;/th&gt;
+&lt;th&gt;说明&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;原美西边缘&lt;/td&gt;
+&lt;td style="text-align: right"&gt;0.49%（5 分钟）&lt;/td&gt;
+&lt;td style="text-align: right"&gt;147ms&lt;/td&gt;
+&lt;td&gt;路径丢包 14–15%&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;亚太边缘、未限速&lt;/td&gt;
+&lt;td style="text-align: right"&gt;6.95%（3 分钟）&lt;/td&gt;
+&lt;td style="text-align: right"&gt;61ms&lt;/td&gt;
+&lt;td&gt;BBR 过冲 5Mbps 上限&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;亚太边缘 + 4.8Mbps 限速&lt;/td&gt;
+&lt;td style="text-align: right"&gt;0.077%（3 分钟）&lt;/td&gt;
+&lt;td style="text-align: right"&gt;62–71ms&lt;/td&gt;
+&lt;td&gt;qdisc 0 丢包，60 秒 0 重传&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;限速生效后又跑了几分钟，网关请求都是 200，窗口内没有 RTO 超时。重传率从面板上的 2.3% 降到 0.1% 以下。&lt;/p&gt;
+&lt;h2 id="方法论"&gt;方法论
+&lt;/h2&gt;
+&lt;hr&gt;
+&lt;p&gt;这次真正有用的不是某个 sysctl，而是排查顺序：&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;先对齐指标&lt;/strong&gt;：累计值、按段/按字节、RTO/快速重传分开；确认面板读的是哪个计数器。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;从本机往上排&lt;/strong&gt;：网卡、qdisc、conntrack、TCP 内存裁剪，先证明本机没丢包。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;路径用两种证据&lt;/strong&gt;：ICMP 看方向，&lt;code&gt;ss -tin&lt;/code&gt; 的 &lt;code&gt;bytes_retrans&lt;/code&gt; 看业务真实情况。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;一次只改一个变量&lt;/strong&gt;：换边缘、限速、DNS 选路分开验证；每次都用增量计数器对比。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;低 RTT 不等于高吞吐&lt;/strong&gt;：先找硬上限（带宽 policer、窗口、并发），再谈拥塞控制。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;BBR 在 policed link 上要配 shaper&lt;/strong&gt;：&lt;code&gt;fq maxrate&lt;/code&gt; 比换 cubic 更直接；限速值留 3–5% 余量。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;DNS 缓存和 DNS 选路是两件事&lt;/strong&gt;：缓存解决解析延迟，选路解决“连到哪个边缘”。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;持久化和回滚&lt;/strong&gt;：tc 用 systemd oneshot，resolv.conf 用 head 文件，改之前留备份。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;脱敏&lt;/strong&gt;：文章、日志、截图里不要出现真实 IP、上游供应商和个人信息；用占位符和相对描述。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;blockquote&gt;
+&lt;p&gt;重传率高的时候，先问“丢包发生在哪一层”，再问“该调哪个参数”。本机协议栈、跨境路径、云带宽 policer、DNS 边缘，四层里任何一层都能把重传打上去；参数只占其中一层。&lt;/p&gt;
+&lt;/blockquote&gt;</description></item><item><title>自用 LLM 网关的加固与观测：从威胁模型到日报</title><link>https://daidaij.github.io/p/llm-gateway-hardening-observability/</link><pubDate>Sun, 01 Nov 2026 13:11:15 +0800</pubDate><guid>https://daidaij.github.io/p/llm-gateway-hardening-observability/</guid><description>&lt;h2 id="自用-llm-网关的加固与观测从威胁模型到日报"&gt;自用 LLM 网关的加固与观测：从威胁模型到日报
 &lt;/h2&gt;
 &lt;hr&gt;
 &lt;blockquote&gt;

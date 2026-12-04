@@ -6,6 +6,7 @@
 
 ## 文章
 
+- [TCP 重传率排查实践：从内核计数器到出口限速](https://daidaij.github.io/p/tcp-retrans-tuning-practice/index.md)：从 nstat 增量与 TCP 计数器对齐开始，定位跨境路径丢包、BBR 在 5Mbps 带宽上限上的过冲，并用 fq 出口限速和本地 DNS 候选池把重传率压到 0.1% 以下。
 - [自用 LLM 网关的加固与观测：从威胁模型到日报](https://daidaij.github.io/p/llm-gateway-hardening-observability/index.md)：自用 LLM 网关的加固与观测：从威胁模型到日报 一台 2C2G 的小机器，把几个上游模型聚合成一个端点分发给朋友，一人一把 key。加固和观测做完，最值钱的不是某个开关，而是几条判断：暴露面按「身份」收敛，观测的第一条纪律是别把被观测的数据弄坏，验证尽量在零成本的路径上做。这篇只讲策略与取舍，不写具体地址、凭据、上游 …
 - [轻量服务器加固实践：五层防线与零新增组件](https://daidaij.github.io/p/lightweight-server-hardening/index.md)：轻量服务器加固实践：五层防线与零新增组件 一台 2C2G 的腾讯云 Debian 13，公网开着 22 端口，定位是"只部署不构建"。两轮加固做下来，新增软件包数量是零，全部改动落在配置层和系统能力上。这篇记录完整的加固清单、几个选型判断，以及两处翻车。 
 - [从调用次数到 token 账单：会话成本实测与长程任务的跨会话接力](https://daidaij.github.io/p/session-token-cost-and-handoff/index.md)：从调用次数到 token 账单：会话成本实测与长程任务的跨会话接力 这篇是对我自己 agent 会话账本的一次完整测算：133 个会话目录、65 个主会话落账本、合计 9,623 次模型调用、175.0M 计费等价 token。前半段是成本结构——单次调用多少钱、为什么累计成本对调用次数是平方的、压缩把曲线压到哪、换会 …
@@ -87,6 +88,6 @@
 ## 页面
 
 - [关于](https://daidaij.github.io/about/index.md)：这是潘达张的个人博客： 收录知识，记述人生 
-- [归档](https://daidaij.github.io/archives/index.md)：博客全部文章归档，按发布时间倒序排列，共收录 79 篇文章，涵盖 Go、Rust、Kubernetes、AI 等主题的源码走读与实践笔记。
+- [归档](https://daidaij.github.io/archives/index.md)：博客全部文章归档，按发布时间倒序排列，共收录 80 篇文章，涵盖 Go、Rust、Kubernetes、AI 等主题的源码走读与实践笔记。
 - [搜索](https://daidaij.github.io/search/)：站内搜索：输入关键词即可检索本博客的全部技术文章，覆盖标题、标签与摘要内容。
 
