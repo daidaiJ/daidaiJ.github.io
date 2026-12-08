@@ -2,7 +2,7 @@
 
 > OpenSandbox 源码走读（一）：三个 CRD 与对应 Reconciler 的职责划分，从 reconcile 循环看沙箱是如何被调谐出来的。
 
-- 发布：2026-09-06 · 标签：Opensandbox、K8s、Sandbox、Ai-Agent
+- 发布：2026-09-06 · 标签：OpenSandbox、K8s、Sandbox、Ai-Agent
 - 原文：https://daidaij.github.io/p/opensandbox-1-reconcile/ · [Markdown](https://daidaij.github.io/p/opensandbox-1-reconcile/index.md)
 - 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
 

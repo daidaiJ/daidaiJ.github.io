@@ -2,7 +2,7 @@
 
 > OpenSandbox 源码走读（二）：用 Sandbox Lease 解决“创建者崩溃后沙箱没人删”的生命周期难题。
 
-- 发布：2026-09-06 · 标签：Opensandbox、K8s、Sandbox、Ai-Agent
+- 发布：2026-09-06 · 标签：OpenSandbox、K8s、Sandbox、Ai-Agent
 - 原文：https://daidaij.github.io/p/opensandbox-2-lease/ · [Markdown](https://daidaij.github.io/p/opensandbox-2-lease/index.md)
 - 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
 

@@ -2,7 +2,7 @@
 
 > OpenSandbox 源码走读（四）：出口网络怎么用 NetworkPolicy 与 egress sidecar 实现，以及池化出口的复用逻辑。
 
-- 发布：2026-09-06 · 标签：Opensandbox、K8s、Sandbox、Ai-Agent
+- 发布：2026-09-06 · 标签：OpenSandbox、K8s、Sandbox、Ai-Agent
 - 原文：https://daidaij.github.io/p/opensandbox-4-egress/ · [Markdown](https://daidaij.github.io/p/opensandbox-4-egress/index.md)
 - 索引：[llms.txt](https://daidaij.github.io/llms.txt) · [全站合集](https://daidaij.github.io/llms-full.txt)
 

@@ -4,6 +4,7 @@
 
 ---
 
+- [一个 15 MB 的跨会话记忆服务：memvault 的设计与取舍](https://daidaij.github.io/p/memvault-cross-session-memory-mcp/index.md)：一个 15 MB 的跨会话记忆服务：memvault 的设计与取舍 我给自己和几个朋友用的 LLM 网关挂了个记忆服务。它要回答的问题很简单：上一轮会话里定下的事，这一轮还能不能记起来。做完之后的形态是单文件 SQLite、三把工具、常驻 15 MB 左右，不碰嵌入模型。这篇记录为什么这么设计，以及哪些地方是被实测数据 …
 - [TCP 重传率排查实践：从内核计数器到出口限速](https://daidaij.github.io/p/tcp-retrans-tuning-practice/index.md)：从 nstat 增量与 TCP 计数器对齐开始，定位跨境路径丢包、BBR 在 5Mbps 带宽上限上的过冲，并用 fq 出口限速和本地 DNS 候选池把重传率压到 0.1% 以下。
 - [自用 LLM 网关的加固与观测：从威胁模型到日报](https://daidaij.github.io/p/llm-gateway-hardening-observability/index.md)：自用 LLM 网关的加固与观测：从威胁模型到日报 一台 2C2G 的小机器，把几个上游模型聚合成一个端点分发给朋友，一人一把 key。加固和观测做完，最值钱的不是某个开关，而是几条判断：暴露面按「身份」收敛，观测的第一条纪律是别把被观测的数据弄坏，验证尽量在零成本的路径上做。这篇只讲策略与取舍，不写具体地址、凭据、上游 …
 - [轻量服务器加固实践：五层防线与零新增组件](https://daidaij.github.io/p/lightweight-server-hardening/index.md)：轻量服务器加固实践：五层防线与零新增组件 一台 2C2G 的腾讯云 Debian 13，公网开着 22 端口，定位是"只部署不构建"。两轮加固做下来，新增软件包数量是零，全部改动落在配置层和系统能力上。这篇记录完整的加固清单、几个选型判断，以及两处翻车。 
